@@ -104,6 +104,75 @@ native plugins' setup lifecycle; this is not a hot-reload mechanism. Configure
 them through Orgsidian rather than also calling their setup separately.
 
 ==============================================================================
+VAULT DISCOVERY                                          *orgsidian-vault*
+
+The default vault is the nearest ancestor with a .obsidian DIRECTORY. A file
+named .obsidian is not a match. Nested markers define independent vaults.
+Configure discovery through opts.vault:
+>lua
+    require("orgsidian").setup({
+        vault = {
+            marker = ".obsidian",
+            marker_type = "directory",
+        },
+        -- obsidian, orgmode, plugins ...
+    })
+<
+marker ~
+    Nonempty marker basename. A custom name replaces .obsidian rather than
+    adding a second fallback. Use find_root for rules beyond a single basename.
+
+marker_type ~
+    "directory" (default) or "file". For example, a file marker can be selected
+    with marker = ".vault.lua", marker_type = "file". The detector only checks
+    filesystem presence; it never executes or reads marker contents. The default
+    has not changed to a Lua configuration file.
+
+find_root ~
+    Optional function(directory) returning an absolute vault-root directory or
+    nil when the path is not in a vault. It fully replaces marker discovery:
+>lua
+    vault = {
+        find_root = function(directory)
+            return vim.fs.root(directory, { "MY_VAULT" })
+        end,
+    }
+<
+    The input is an absolute, normalized starting directory. The returned root
+    must exist and contain the search directory. Returning nil does not fall
+    back to .obsidian. Resolver errors and invalid results return no vault and
+    produce an error notification once per distinct message.
+
+The public module works without initializing the two native plugins:
+
+require("orgsidian.vault").find_root({buf})         *orgsidian.vault.find_root()*
+    Finds the vault of buffer {buf}, defaulting to the current buffer. Named
+    normal buffers use their own path, not cwd. Unnamed normal buffers use cwd.
+    Invalid buffers, tool buffers and URI names are not vault documents.
+
+find_root_for_path({path})                *orgsidian.vault.find_root_for_path()*
+    Accepts a file path or an existing directory. Relative paths resolve against
+    cwd. Named files and parent folders need not exist yet. URI names return nil.
+
+find_root_for_dir({directory})             *orgsidian.vault.find_root_for_dir()*
+    Searches from the given directory itself. Normalizes it to an absolute path
+    before invoking either the marker search or the custom resolver.
+
+is_root({directory})                              *orgsidian.vault.is_root()*
+    Checks whether that directory is still recognized as a vault root by the
+    same rule. Use this for cached workspaces rather than inspecting .obsidian
+    independently. Comparisons account for Windows case and existing symlinks.
+
+Discovery does not cache filesystem results or add a background watcher. Marker
+creation/removal is reflected on the next lookup. Buffer path spelling is
+preserved; canonical paths are used only for root-identity checks. Existing
+context views may have their own refresh lifecycle.
+
+This module discovers roots; it does not create workspaces or load vault-local
+Lua settings. The native Obsidian workspaces setting remains separate. When
+supplying a root detected by a custom rule to Obsidian, use a strict workspace
+so native .obsidian discovery cannot replace that root.
+==============================================================================
 ADDITIONAL PLUGINS                                      *orgsidian-plugins*
 
 Declare repositories in the dependencies of your Orgsidian plugin-manager
