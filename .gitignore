@@ -1,0 +1,26 @@
+# Neovim and editor temporary files
+*.swp
+*.swo
+*~
+.nvimlog
+Session.vim
+Sessionx.vim
+
+# Local dependencies, test runs and generated reports
+/.deps/
+/.local/
+/.test-runtime/
+/.test-results/
+/coverage/
+luacov.stats.out
+luacov.report.out
+*.luac
+*.log
+
+# Generated Vim help index
+/doc/tags
+
+# Operating system metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
