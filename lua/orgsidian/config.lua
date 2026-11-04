@@ -3,6 +3,7 @@ local M = {}
 ---@class orgsidian.Config
 ---@field obsidian? obsidian.config
 ---@field orgmode? OrgConfigOpts
+---@field plugins? orgsidian.Plugin[]
 
 ---@type orgsidian.Config
 M.options = {}
@@ -14,6 +15,8 @@ function M.setup(opts)
 
     vim.validate("opts.obsidian", opts.obsidian, "table", true)
     vim.validate("opts.orgmode", opts.orgmode, "table", true)
+
+    require("orgsidian.plugins").validate(opts.plugins)
 
     M.options = vim.deepcopy(opts)
 end

@@ -31,6 +31,12 @@ function M.setup(opts)
         end
     end
 
+    local configured, error_message = require("orgsidian.plugins").setup(options.plugins)
+    if not configured then
+        vim.notify(error_message, vim.log.levels.ERROR, { title = "Orgsidian" })
+        return false
+    end
+
     return true
 end
 

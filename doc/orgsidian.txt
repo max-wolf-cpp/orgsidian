@@ -6,7 +6,8 @@ INTRODUCTION                                                       *orgsidian*
 Orgsidian is an experiment connecting Obsidian notes and Orgmode tasks in one
 vault. Ideas, fixes, and help are welcome.
 
-Orgsidian currently loads its required plugins and forwards their configuration.
+Orgsidian loads its required plugins and forwards their configuration. Additional
+plugins can be configured through the same entry point.
 Cross-format navigation, contextual rendering, sync, and vault-local settings
 have not been migrated yet.
 
@@ -102,5 +103,79 @@ not rolled back. Repeated calls forward supplied sections again and retain the
 native plugins' setup lifecycle; this is not a hot-reload mechanism. Configure
 them through Orgsidian rather than also calling their setup separately.
 
+==============================================================================
+ADDITIONAL PLUGINS                                      *orgsidian-plugins*
+
+Declare repositories in the dependencies of your Orgsidian plugin-manager
+entry. lazy.nvim installs and loads them before Orgsidian. Put their settings
+in opts.plugins, alongside opts.orgmode and opts.obsidian:
+>lua
+    {
+        "max-wolf-cpp/orgsidian",
+        dependencies = {
+            "nvim-orgmode/org-bullets.nvim",
+            "lukas-reineke/headlines.nvim",
+        },
+        opts = {
+            orgmode = {},
+            plugins = {
+                {
+                    module = "org-bullets",
+                    opts = { concealcursor = false },
+                },
+                {
+                    module = "headlines",
+                    opts = { org = { fat_headlines = false } },
+                    config = function(plugin, opts)
+                        plugin.setup(opts)
+                        plugin.refresh()
+                    end,
+                },
+            },
+        },
+    }
+<
+The repository name belongs to your plugin manager. The module name is the
+argument to require(), and can differ from the repository name. This supports
+arbitrary Lua plugins, not only the Org plugins in the example. No registry or
+Orgsidian update is needed to add another plugin.
+
+opts.plugins is an ordered list of entries with these fields:
+
+module ~
+    Required nonempty Lua module name. Repeated modules are rejected to avoid
+    configuring the same plugin twice. Configure the two core plugins through
+    opts.orgmode and opts.obsidian instead of duplicating them in this list.
+
+opts ~
+    Optional native options table, defaulting to {}. Passed as an independent
+    deep copy without renaming, filtering, or adding native defaults. Functions
+    keep their identities. Mutations cannot affect the caller or stored options.
+
+enabled ~
+    Optional boolean, defaulting to true. false skips require() and configuration
+    for this entry. This flag differs from a native enabled option inside opts.
+    It does not remove a repository from dependencies or uninstall a plugin.
+
+config ~
+    Optional function(plugin, opts), replacing plugin.setup(opts) completely.
+    plugin is the required module; opts is the copied native options table.
+    Use this for extra setup steps or modules without a setup() function.
+    This is an Orgsidian callback, not lazy.nvim's config(plugin_spec, opts).
+
+Entries run after the supplied core configurations, in list order. They are
+validated before any native setup call. A missing module, missing setup() when
+no config callback is supplied, or configuration exception produces one error
+notification and returns false from Orgsidian setup. Later entries are skipped;
+earlier native changes are not rolled back.
+
+Declaring an entry only in opts.plugins does not install its repository. Package
+managers resolve installation specs before setup runs; the dependencies list
+keeps installation explicit and makes the entire bundle visible to lazy.nvim.
+Other managers must likewise provide modules on 'runtimepath'.
+
+Omitting opts.plugins does not configure additions. Supplying enabled = false
+skips that call only; it does not undo an earlier setup or unload a plugin.
+Configure additions through one entry point to avoid separate duplicate setups.
 ==============================================================================
  vim:tw=78:ts=4:sw=4:et:ft=help:norl:
