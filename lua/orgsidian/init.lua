@@ -1,8 +1,8 @@
 local M = {}
 
----Configure Orgsidian and check its required plugins. Integrations follow later.
+---Check dependencies and configure the plugins whose options were supplied.
 ---@param opts? orgsidian.Config
----@return boolean ready
+---@return boolean success
 function M.setup(opts)
     require("orgsidian.config").setup(opts)
 
@@ -10,6 +10,25 @@ function M.setup(opts)
     if not available then
         vim.notify(message, vim.log.levels.ERROR, { title = "Orgsidian" })
         return false
+    end
+
+    local options = require("orgsidian.config").options
+
+    for _, name in ipairs({ "orgmode", "obsidian" }) do
+        if options[name] then
+            -- Native setup may mutate options; isolate it from our stored copy too.
+            local plugin_options = vim.deepcopy(options[name])
+            local ok, err = pcall(require(name).setup, plugin_options)
+
+            if not ok then
+                vim.notify(
+                    ("Orgsidian could not configure %s:\n%s"):format(name, tostring(err)),
+                    vim.log.levels.ERROR,
+                    { title = "Orgsidian" }
+                )
+                return false
+            end
+        end
     end
 
     return true

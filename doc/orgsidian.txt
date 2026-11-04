@@ -6,10 +6,9 @@ INTRODUCTION                                                       *orgsidian*
 Orgsidian is an experiment connecting Obsidian notes and Orgmode tasks in one
 vault. Ideas, fixes, and help are welcome.
 
-This is currently a loadable skeleton with dependency checks. Vault discovery,
-navigation, rendering, and sync have not been migrated yet. Orgsidian does not
-configure Obsidian or Orgmode or register its own commands, mappings,
-autocommands, or timers yet.
+Orgsidian currently loads its required plugins and forwards their configuration.
+Cross-format navigation, contextual rendering, sync, and vault-local settings
+have not been migrated yet.
 
 ==============================================================================
 DEPENDENCIES                                          *orgsidian-dependencies*
@@ -35,27 +34,73 @@ Other plugin managers must install these plugins and make their Lua modules
 available before calling setup(). Orgsidian itself does not download plugins.
 
 setup() attempts to load both modules and checks that each provides setup().
-This checks availability, not completed configuration or every future API.
 Failures produce one error notification listing affected plugins and reasons;
-setup() returns false and stops. Fix the dependencies and call setup() again to
-retry. Loading the Orgsidian module alone does not run dependency checks.
+setup() returns false before configuring either plugin. Loading the Orgsidian
+module alone does not run dependency checks.
 
 ==============================================================================
 SETUP                                                       *orgsidian.setup()*
 
 Add the plugin to 'runtimepath' through your plugin manager, then configure it:
 >lua
-    require("orgsidian").setup({})
+    require("orgsidian").setup({
+        orgmode = {
+            org_agenda_files = { "~/vault/tasks/**/*.org" },
+            org_default_notes_file = "~/vault/inbox.org",
+        },
+        obsidian = {
+            workspaces = {
+                { name = "Notes", path = "~/vault" },
+            },
+            notes_subdir = "Notes",
+            templates = { folder = "Templates" },
+            note_id_func = function(title)
+                return title or os.date("%Y-%m-%d-%H-%M")
+            end,
+        },
+    })
 <
-The supplied lazy.nvim package spec calls setup automatically. You can override
-its options with opts = {} in your own spec.
+With lazy.nvim, put the same table in opts instead of calling setup yourself.
+The package spec invokes setup automatically.
 
 setup({opts})
-    {opts} is an optional table. No functional settings are available yet.
-    Omitting it is equivalent to passing an empty table. Each call replaces the
-    stored configuration with a copy; it does not mutate the caller's table.
-    Invalid argument types raise an error without replacing the configuration.
-    Returns true when required dependencies are available, false otherwise.
+    {opts} is an optional table with the fields below. Invalid outer/section
+    types raise an error before replacing stored options or calling plugins.
+    Returns false on missing dependencies or an exception from native setup;
+    otherwise returns true. Native plugins may also report their own validation
+    failures without throwing; their validation behavior is preserved.
+
+CONFIGURATION                                            *orgsidian-config*
+
+obsidian ~
+    Optional table passed unchanged in content to require("obsidian").setup().
+    Accepts native Obsidian options, including nested tables and functions.
+    A valid workspace is required by Obsidian; Orgsidian does not invent one.
+
+orgmode ~
+    Optional table passed unchanged in content to require("orgmode").setup().
+    Accepts native Orgmode options, including mappings and capture templates.
+
+An omitted section is not configured. An explicit empty table invokes the
+corresponding plugin with its defaults; those defaults still must satisfy the
+plugin's own requirements. setup() without sections only checks dependencies.
+Both dependencies remain required even if only one section is supplied.
+
+Orgsidian validates only the outer table and section types. Native plugins own
+all option names, defaults, and detailed validation. No settings are renamed,
+filtered, or merged with a separate copy of native defaults. Lua annotations
+reference obsidian.config and OrgConfigOpts rather than duplicating their types;
+completion depends on those definitions being available to the Lua tooling.
+
+Each setup call copies the supplied configuration. Each native setup receives
+another independent copy, so native mutations do not change the caller's tables
+or Orgsidian's stored configuration. Function identities are retained.
+
+Orgmode is configured first, then Obsidian. A thrown exception is reported with
+the plugin name and stops subsequent setup calls. Earlier native changes are
+not rolled back. Repeated calls forward supplied sections again and retain the
+native plugins' setup lifecycle; this is not a hot-reload mechanism. Configure
+them through Orgsidian rather than also calling their setup separately.
 
 ==============================================================================
  vim:tw=78:ts=4:sw=4:et:ft=help:norl:

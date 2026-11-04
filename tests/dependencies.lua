@@ -48,8 +48,9 @@ local plugin = require("orgsidian")
 assert(loads == 0, "Requiring Orgsidian must not load dependencies")
 
 -- Both missing plugins are reported in one actionable notification.
-assert(plugin.setup() == false)
+assert(plugin.setup({ orgmode = {}, obsidian = {} }) == false)
 assert(#notifications == 1, "Aggregate dependency failures into one notification")
+assert(configured == 0, "Do not configure any plugin when a required dependency is unavailable")
 error_contains("obsidian-nvim/obsidian.nvim")
 error_contains("nvim-orgmode/orgmode")
 error_contains(":Lazy")
@@ -58,7 +59,7 @@ error_contains(":Lazy")
 valid("obsidian")
 notifications = {}
 
-assert(plugin.setup() == false)
+assert(plugin.setup({ orgmode = {}, obsidian = {} }) == false)
 assert(#notifications == 1)
 error_contains("nvim-orgmode/orgmode")
 assert(not notifications[1].message:find("obsidian-nvim/obsidian.nvim", 1, true))
@@ -73,7 +74,7 @@ provide("orgmode", function()
     return { setup = function() end }
 end)
 
-assert(plugin.setup() == false)
+assert(plugin.setup({ orgmode = {}, obsidian = {} }) == false)
 error_contains("dependency initialization failed")
 
 repaired = true
@@ -84,7 +85,7 @@ provide("orgmode", function()
     return {}
 end)
 
-assert(plugin.setup() == false)
+assert(plugin.setup({ orgmode = {}, obsidian = {} }) == false)
 error_contains("does not provide setup()")
 
 -- A non-table module is rejected without raising an indexing error.
@@ -92,7 +93,7 @@ provide("orgmode", function()
     return true
 end)
 
-assert(plugin.setup() == false)
+assert(plugin.setup({ orgmode = {}, obsidian = {} }) == false)
 error_contains("does not provide setup()")
 
 -- Healthy dependencies allow setup without configuring the dependencies themselves.
