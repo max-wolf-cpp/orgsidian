@@ -119,6 +119,25 @@ for _, invalid in ipairs({ false, "invalid", 42 }) do
     assert(config.options == previous and #calls == 0)
 end
 
+-- Invalid UI settings fail before either native setup or stored configuration.
+for _, invalid in ipairs({
+    false,
+    { annotations = false },
+    { annotations = { mode = "unknown" } },
+    { annotations = { position = "above" } },
+    { annotations = { max_items = 0 } },
+    { annotations = { gap = -1 } },
+    { annotations = { block_width = math.huge } },
+    { panel = { mode = false } },
+    { panel = { mode = "tab" } },
+    { panel = { border = 42 } },
+    { prepare = true },
+    { org_backend = {} },
+}) do
+    assert(not pcall(plugin.setup, { orgmode = {}, obsidian = {}, ui = invalid }))
+    assert(config.options == previous and #calls == 0)
+end
+
 -- A native exception produces one useful error and stops subsequent setup calls.
 reset()
 failures.orgmode = "invalid org option"

@@ -8,8 +8,9 @@ vault. Ideas, fixes, and help are welcome.
 
 Orgsidian loads its required plugins and forwards their configuration. Additional
 plugins can be configured through the same entry point.
-Cross-format navigation is available inside detected vaults. Contextual
-rendering, sync, and vault-local settings have not been migrated yet.
+Cross-format navigation, a relationship index, a live context panel and virtual
+file statistics/previews work inside detected vaults. Sync and vault-local
+settings have not been migrated yet.
 
 ==============================================================================
 DEPENDENCIES                                          *orgsidian-dependencies*
@@ -85,7 +86,8 @@ orgmode ~
 An omitted section is not configured. An explicit empty table invokes the
 corresponding plugin with its defaults; those defaults still must satisfy the
 plugin's own requirements. setup() without sections checks dependencies and
-installs navigation hooks, without configuring either native plugin.
+installs navigation and contextual UI hooks, without configuring either native
+plugin.
 Both dependencies remain required even if only one section is supplied.
 
 Orgsidian validates only the outer table and section types. Native plugins own
@@ -250,6 +252,133 @@ require("orgsidian.navigation").attach_obsidian()
     setup() and supported buffer events do this automatically; hosts that
     replace native handlers later can explicitly reattach. Repeated attachment
     does not nest wrappers. Native command argument/completion metadata remains.
+
+==============================================================================
+CONTEXTUAL VIEWS                                         *orgsidian-context*
+
+setup() installs the :Orgsidian command, file footers and virtual contextual
+previews. The views share one relationship index per vault. ripgrep (rg) must
+be executable; scan failures appear as readable warnings in the views.
+
+Relationships ~
+A physical link is written once and exposes both directions. Org links belong
+to their containing headline; Markdown links belong to their section or file.
+A TODO keyword identifies an Org task. File, heading and block scopes remain
+distinct; repeated links between the same objects count once. Markdown aliases,
+Org ID/CUSTOM_ID and existing block IDs are recognized. Folders, tags and project
+names do not create implicit relations, and child tasks do not inherit links.
+
+Missing and ambiguous references are listed separately; they are not confirmed
+relationships. Code/comments, metadata folders, nested vaults and paths outside
+the source vault are excluded. Unsaved modified buffers, including newly named
+documents, take precedence over disk. Indexing does not edit documents.
+
+The index reuses unchanged parsed snapshots and yields between batches. Edits,
+writes, renames, deletions and regaining application focus request a debounced
+refresh. Cursor movement and tool-buffer redraws reuse completed snapshots.
+There is no repeating polling timer, filesystem watcher, database or extra LSP.
+Manual refresh also picks up external changes. Path links are not rewritten.
+
+Commands ~
+    :Orgsidian panel [float|split]              *:Orgsidian-panel*
+        Open the live context panel. Defaults to float unless ui.panel.mode
+        overrides it. Reopening replaces the previous panel, retaining its
+        source when invoked inside the panel. Filetype: orgsidian-context.
+
+    :Orgsidian refresh                         *:Orgsidian-refresh*
+        Rescan the current document's vault. Publishes to all attached views.
+
+    :Orgsidian annotations line|block|after|below|off
+                                                *:Orgsidian-annotations*
+        Switch the session's virtual preview mode without scanning again.
+        after/below select line mode and its position. block always appears
+        below; returning to line restores the previous line position. off hides
+        contextual previews while keeping footers and the panel.
+
+Context panel ~
+Markdown shows file-wide relationships; Org follows the containing headline,
+or the file before its first headline. Tasks include project, priority, schedule
+and deadline metadata. Related documents keep exact heading/block scopes.
+Unresolved references open their source occurrence for inspection.
+
+The split follows the active document/headline in its tab. Entering the panel,
+a float or another tool preserves the last editor context. Switching vaults
+changes its graph. The title includes the source filename immediately.
+
+    <CR>    Open the selected object in the source editor and reveal folds.
+            A float closes; a split remains open.
+    t       Change task state with the native Orgmode cycle/menu.
+    p       Set priority with the native prompt.
+    s / d   Open the native schedule/deadline calendar.
+    r       Rescan and refresh.
+    q       Close the panel.
+
+Actions use the real Org buffer in a temporary hidden editor. Native CLOSED
+timestamps, parent progress cookies, repeaters, logging and calendar/capture
+prompts retain their behavior. Changes remain UNSAVED. Open the task and save
+normally, or use :wa. ID/CUSTOM_ID identifies tasks after line shifts; otherwise
+the title must be unique. Stale, ambiguous and read-only tasks produce warnings.
+
+File footer ~
+Org, Markdown and Quarto files show virtual statistics below the last real line.
+The footer reports unique related tasks, connected documents, task-state counts
+and unresolved links; parse warnings are separate. Org totals include the file's
+own tasks and directly related tasks in other files. Totals cover the whole file,
+independently of the cursor. Multiple section links do not multiply file totals.
+
+Markdown retains the native Obsidian footer above Orgsidian's rows. The separator
+uses Obsidian's footer.separator when available, otherwise 80 dashes. Completed
+totals stay visible during refresh. Leaving the vault or unloading the buffer
+removes its virtual views and subscription.
+
+Virtual contextual previews ~
+Line previews show up to max_items objects, colored Org states and +N for more.
+block shows the complete list with metadata and paths, wrapping to block_width
+and the narrowest visible text area. Resizing reflows cached content. Text is
+virtual: cursor movement skips it, and files/undo/modified state are unchanged.
+Insert mode temporarily hides previews in the edited buffer.
+
+File-scoped links appear once at the first H1, or at the start after YAML
+frontmatter if no H1 exists. Heading-scoped links appear at that exact heading,
+including nested and Setext headings. Block links display at their containing
+heading while navigation retains the exact block target. Parent/child scopes
+are not combined. Empty and YAML-only documents are supported.
+
+Configuration ~
+Put these options in the same setup table (or lazy.nvim opts):
+>lua
+    ui = {
+        annotations = {
+            mode = "line",          -- "line", "block", "off"
+            position = "below",     -- "below", "after" (line mode)
+            gap = 4,
+            max_items = 2,          -- line mode
+            max_title_width = 48,   -- line mode
+            block_width = 80,
+        },
+        panel = {
+            mode = "float",         -- "float", "split"
+            border = "rounded",    -- native nvim_open_win border
+        },
+    }
+<
+All fields are optional; the example shows defaults. Invalid settings are
+rejected before configuring native plugins. Identical repeated setup calls do
+not duplicate UI subscriptions or reset session annotation-mode choices.
+
+Host integration ~
+Standalone use requires no workspace/window manager. Hosts already managing
+native workspaces can optionally supply ui.prepare(buf), called before showing
+context for a source, and ui.org_backend(buf), returning the target's native
+Org backend (files and org_mappings). The default backend is orgmode.instance().
+org_backend may return a second value: a cleanup function invoked after the
+action/prompt completes or is cancelled, to restore temporary host state.
+
+The User event OrgsidianPanelChanged fires after panel source/title changes.
+Its data contains buf, win and source. Window managers may use it to refresh
+their own titles. The panel sets b:orgsidian_source and uses a nofile, unlisted,
+read-only buffer with filetype orgsidian-context. Add layout rules in the host
+configuration if desired; no window manager or theme is required by Orgsidian.
 
 ==============================================================================
 ADDITIONAL PLUGINS                                      *orgsidian-plugins*

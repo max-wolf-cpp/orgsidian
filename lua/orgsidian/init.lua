@@ -38,6 +38,7 @@ function M.setup(opts)
     end
 
     require("orgsidian.navigation").setup()
+    require("orgsidian.ui").setup(options.ui)
 
     return true
 end
