@@ -1,0 +1,29 @@
+*orgsidian.txt*  Obsidian notes and Orgmode tasks together in Neovim
+
+==============================================================================
+INTRODUCTION                                                       *orgsidian*
+
+Orgsidian is an experiment connecting Obsidian notes and Orgmode tasks in one
+vault. Ideas, fixes, and help are welcome.
+
+This is currently a loadable skeleton. Vault discovery, navigation, rendering,
+sync, and dependency presets have not been migrated yet. Loading the module or
+calling setup does not register commands, mappings, autocommands, or timers.
+
+==============================================================================
+SETUP                                                       *orgsidian.setup()*
+
+Add the plugin to 'runtimepath' through your plugin manager, then configure it:
+>lua
+    require("orgsidian").setup({})
+<
+With lazy.nvim, opts = {} invokes this entry point automatically.
+
+setup({opts})
+    {opts} is an optional table. No functional settings are available yet.
+    Omitting it is equivalent to passing an empty table. Each call replaces the
+    stored configuration with a copy; it does not mutate the caller's table.
+    Invalid argument types raise an error without replacing the configuration.
+
+==============================================================================
+ vim:tw=78:ts=8:noet:ft=help:norl:
