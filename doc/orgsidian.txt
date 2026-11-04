@@ -6,9 +6,39 @@ INTRODUCTION                                                       *orgsidian*
 Orgsidian is an experiment connecting Obsidian notes and Orgmode tasks in one
 vault. Ideas, fixes, and help are welcome.
 
-This is currently a loadable skeleton. Vault discovery, navigation, rendering,
-sync, and dependency presets have not been migrated yet. Loading the module or
-calling setup does not register commands, mappings, autocommands, or timers.
+This is currently a loadable skeleton with dependency checks. Vault discovery,
+navigation, rendering, and sync have not been migrated yet. Orgsidian does not
+configure Obsidian or Orgmode or register its own commands, mappings,
+autocommands, or timers yet.
+
+==============================================================================
+DEPENDENCIES                                          *orgsidian-dependencies*
+
+Required plugins:
+    obsidian-nvim/obsidian.nvim     Lua module: obsidian
+    nvim-orgmode/orgmode            Lua module: orgmode
+
+The root lazy.lua declares these dependencies for lazy.nvim. With package
+support enabled (the default), connecting Orgsidian is enough:
+>lua
+    { "max-wolf-cpp/orgsidian" }
+<
+For a local checkout:
+>lua
+    { dir = "/absolute/path/to/orgsidian", name = "orgsidian" }
+<
+lazy.nvim discovers the package spec, installs missing dependencies, loads them
+before Orgsidian, and invokes setup(). If package support or the "lazy" package
+source is disabled, enable it or declare the dependencies in your own spec.
+
+Other plugin managers must install these plugins and make their Lua modules
+available before calling setup(). Orgsidian itself does not download plugins.
+
+setup() attempts to load both modules and checks that each provides setup().
+This checks availability, not completed configuration or every future API.
+Failures produce one error notification listing affected plugins and reasons;
+setup() returns false and stops. Fix the dependencies and call setup() again to
+retry. Loading the Orgsidian module alone does not run dependency checks.
 
 ==============================================================================
 SETUP                                                       *orgsidian.setup()*
@@ -17,13 +47,15 @@ Add the plugin to 'runtimepath' through your plugin manager, then configure it:
 >lua
     require("orgsidian").setup({})
 <
-With lazy.nvim, opts = {} invokes this entry point automatically.
+The supplied lazy.nvim package spec calls setup automatically. You can override
+its options with opts = {} in your own spec.
 
 setup({opts})
     {opts} is an optional table. No functional settings are available yet.
     Omitting it is equivalent to passing an empty table. Each call replaces the
     stored configuration with a copy; it does not mutate the caller's table.
     Invalid argument types raise an error without replacing the configuration.
+    Returns true when required dependencies are available, false otherwise.
 
 ==============================================================================
- vim:tw=78:ts=8:noet:ft=help:norl:
+ vim:tw=78:ts=4:sw=4:et:ft=help:norl:
