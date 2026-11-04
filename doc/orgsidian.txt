@@ -9,7 +9,8 @@ vault. Ideas, fixes, and help are welcome.
 Orgsidian loads its required plugins and forwards their configuration. Additional
 plugins can be configured through the same entry point.
 Cross-format navigation, a relationship index, a live context panel and virtual
-file statistics/previews work inside detected vaults. Sync and vault-local
+file statistics/previews work inside detected vaults. Structural Org formatting
+and opt-in time totals also work outside vaults. Sync and vault-local
 settings have not been migrated yet.
 
 ==============================================================================
@@ -86,8 +87,8 @@ orgmode ~
 An omitted section is not configured. An explicit empty table invokes the
 corresponding plugin with its defaults; those defaults still must satisfy the
 plugin's own requirements. setup() without sections checks dependencies and
-installs navigation and contextual UI hooks, without configuring either native
-plugin.
+installs navigation, contextual UI and Org editing hooks, without configuring
+either native plugin.
 Both dependencies remain required even if only one section is supplied.
 
 Orgsidian validates only the outer table and section types. Native plugins own
@@ -379,6 +380,93 @@ Its data contains buf, win and source. Window managers may use it to refresh
 their own titles. The panel sets b:orgsidian_source and uses a nofile, unlisted,
 read-only buffer with filetype orgsidian-context. Add layout rules in the host
 configuration if desired; no window manager or theme is required by Orgsidian.
+
+==============================================================================
+ORG FORMATTING                                          *orgsidian-formatter*
+
+The structural formatter works in normal, writable Org buffers, inside and
+outside vaults. It aligns headline tags and Org tables, and recalculates closed
+CLOCK duration suffixes from timestamps. Tag spelling, including hyphens and
+Unicode, is preserved. Planning lines, drawers, prose, lists, links and source
+examples keep their original line boundaries. There is no paragraph-reflow
+fallback. Formatting preserves the cursor/view and closed folds.
+
+    <leader>of      Format the whole Org document without saving it.
+    gq              Format the selected/motion range through 'formatexpr'.
+
+Tags follow the native orgmode.org_tags_column option, without an independent
+copy of that setting. Set org_tags_column = 79 for the first colon to appear
+in visible column 80. Long headlines retain at least one separating space.
+Negative values retain Orgmode's right-edge alignment convention.
+
+Format on save is OFF by default. Enable it explicitly in setup/opts:
+>lua
+    formatter = {
+        format_on_save = true,
+    },
+<
+The BufWritePre hook formats the document before a normal whole-buffer write;
+it does not issue another write. It uses the buffer being written, including
+hidden buffers saved with :wa, and skips non-Org, tool, readonly and unmodifiable
+buffers. false, an empty formatter table, or an omitted formatter section keeps
+automatic formatting disabled. Manual formatting remains available in all cases.
+Repeated setup calls replace the hook rather than adding duplicates.
+
+require("orgsidian.formatter").document({buf})
+                                          *orgsidian.formatter.document()*
+    Format buffer {buf}, defaulting to the current buffer. Does not write it.
+    Returns false for unsupported/non-writable buffers, otherwise true.
+
+require("orgsidian.formatter").range({first}, {last}, {buf})
+                                             *orgsidian.formatter.range()*
+    Format the inclusive one-based line range. Tables are formatted only when
+    fully contained in the range. {buf} is optional. Uses the same buffer guards
+    and return convention as document().
+
+==============================================================================
+ORG TIME TOTALS                                         *orgsidian-clock-totals*
+
+Add [hh:mm] to an Org heading to opt into a recursive time total:
+>org
+    * Project [hh:mm]
+    ** DONE Task [hh:mm]
+    :LOGBOOK:
+    CLOCK: [2026-10-20 Tue 10:00]--[2026-10-20 Tue 11:30] => 1:30
+    :END:
+<
+The placeholders become [1:30] and stay up to date. A small virtual clock icon
+appears beside each cookie. Unmarked headings are not decorated. Removing a
+cookie opts out; [hh:mm] is the only placeholder. Existing standalone [H:MM]
+cookies in heading text remain refreshable. Hours are not limited to 24.
+
+Every marked heading sums its own CLOCK records and all descendants, including
+children without cookies and skipped heading levels, once per interval. Native
+Org parsing excludes code/comments; cookies inside links, code and verbatim
+text are ignored. TODO state and archive tags do not exclude logged work.
+Closed intervals use timestamps rather than stale => suffixes. Open intervals
+contribute elapsed whole minutes. Empty marked subtrees show [0:00].
+
+Edits, task moves and native clock in/out/cancel actions update totals after a
+short debounce, including hidden buffers. Insert mode defers cookie edits until
+leaving insert mode. Readonly/unmodifiable buffers are respected. Undo/redo is
+not immediately overwritten; a new edit or manual update resumes calculation.
+
+Only one minute timer runs, and only while a writable buffer with a marked
+active subtree is visible. It reuses parsed snapshots without indexing a vault.
+Returning to a buffer or regaining application focus updates elapsed time too.
+Filetype changes and buffer disposal clear decorations and timers.
+
+    :OrgClockUpdate       Recalculate marked totals in the current Org buffer.
+    <leader>oxt           The same manual update.                  *:OrgClockUpdate*
+
+Time totals work outside vaults too, independently of contextual annotation
+modes. Updates modify the buffer, never save it or change CLOCK records. Save
+normally when ready. Formatter format_on_save controls structural formatting;
+it does not enable or disable automatic time-cookie updates.
+
+Highlights: OrgClockTotal (default Special), OrgClockTotalActive (DiagnosticOk).
+Existing user/theme definitions are retained. The extmark namespace remains
+orgmode.clock_totals for compatibility with existing integrations.
 
 ==============================================================================
 ADDITIONAL PLUGINS                                      *orgsidian-plugins*

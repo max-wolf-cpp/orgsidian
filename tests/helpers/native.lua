@@ -23,12 +23,13 @@ function M.setup(options)
             },
             opts = {
                 ui = options.ui,
-                orgmode = {
+                formatter = options.formatter,
+                orgmode = vim.tbl_deep_extend("force", {
                     org_agenda_files = agenda,
                     org_startup_folded = "showeverything",
                     org_todo_keywords = { "TODO", "DOING", "BLOCKED", "|", "DONE", "CANCELLED" },
                     win_border = "rounded",
-                },
+                }, options.orgmode or {}),
                 obsidian = {
                     workspaces = workspaces,
                     legacy_commands = false,

@@ -39,6 +39,8 @@ function M.setup(opts)
 
     require("orgsidian.navigation").setup()
     require("orgsidian.ui").setup(options.ui)
+    require("orgsidian.formatter").setup()
+    require("orgsidian.clock_totals").setup()
 
     return true
 end
