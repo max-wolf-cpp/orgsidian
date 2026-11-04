@@ -113,6 +113,9 @@ local previous = config.options
 for _, invalid in ipairs({ false, "invalid", 42 }) do
     assert(not pcall(plugin.setup, { orgmode = {}, obsidian = invalid }))
     assert(not pcall(plugin.setup, { orgmode = invalid, obsidian = {} }))
+    assert(not pcall(plugin.setup, { orgmode = {}, navigation = invalid }))
+    assert(not pcall(plugin.setup, { orgmode = {}, navigation = { org_files = invalid } }))
+    assert(not pcall(plugin.setup, { orgmode = {}, navigation = { prepare_markdown = invalid } }))
     assert(config.options == previous and #calls == 0)
 end
 

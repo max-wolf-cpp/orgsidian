@@ -5,6 +5,7 @@ local M = {}
 ---@field orgmode? OrgConfigOpts
 ---@field plugins? orgsidian.Plugin[]
 ---@field vault? orgsidian.VaultConfig
+---@field navigation? orgsidian.NavigationConfig
 
 ---@type orgsidian.Config
 M.options = {}
@@ -19,6 +20,7 @@ function M.setup(opts)
 
     require("orgsidian.plugins").validate(opts.plugins)
     require("orgsidian.vault").validate(opts.vault)
+    require("orgsidian.navigation").validate(opts.navigation)
 
     M.options = vim.deepcopy(opts)
 end

@@ -8,8 +8,8 @@ vault. Ideas, fixes, and help are welcome.
 
 Orgsidian loads its required plugins and forwards their configuration. Additional
 plugins can be configured through the same entry point.
-Cross-format navigation, contextual rendering, sync, and vault-local settings
-have not been migrated yet.
+Cross-format navigation is available inside detected vaults. Contextual
+rendering, sync, and vault-local settings have not been migrated yet.
 
 ==============================================================================
 DEPENDENCIES                                          *orgsidian-dependencies*
@@ -84,7 +84,8 @@ orgmode ~
 
 An omitted section is not configured. An explicit empty table invokes the
 corresponding plugin with its defaults; those defaults still must satisfy the
-plugin's own requirements. setup() without sections only checks dependencies.
+plugin's own requirements. setup() without sections checks dependencies and
+installs navigation hooks, without configuring either native plugin.
 Both dependencies remain required even if only one section is supplied.
 
 Orgsidian validates only the outer table and section types. Native plugins own
@@ -172,6 +173,84 @@ This module discovers roots; it does not create workspaces or load vault-local
 Lua settings. The native Obsidian workspaces setting remains separate. When
 supplying a root detected by a custom rule to Obsidian, use a strict workspace
 so native .obsidian discovery cannot replace that root.
+==============================================================================
+NAVIGATION                                              *orgsidian-navigation*
+
+Navigation is installed by setup(). It uses the vault discovery rule above and
+does not add a background indexer or another LSP client. Configure the native
+Orgmode and Obsidian sections for their normal editing features.
+
+Inside a vault:
+    gf in Markdown/Quarto   :Obsidian follow_link, with cross-format targets.
+    gf in Org               Orgmode open_at_point, with cross-format targets.
+    Orgmode open_at_point   Retains the native mapping (usually <leader>oo).
+
+When the cursor is not on a link, gf keeps Vim's ordinary filename navigation
+and short missing-file error. Same-format links, dates, footnotes and external
+URLs retain their native handlers. Missing cross-format targets produce a short
+warning and do not create a new note or launch an external Org application.
+
+Supported cross-format examples ~
+    Markdown to an Org file:       [[Work/Tasks.org]]
+    Markdown to an Org heading:    [[Tasks.org#Implement transport]]
+    Markdown to a CUSTOM_ID:       [[Tasks.org#transport]]
+    Markdown to an Org ID:         [Task](id:task-123)
+    Org to a Markdown file:        [[file:../Notes/Transport.md][Note]]
+    Org to a Markdown heading:     [[file:../Notes/Transport.md::#Design]]
+    Org to a Markdown block:       [[file:../Notes/Transport.md::#^contract]]
+    Org to a nested heading:       [[file:../Notes/Transport.md::#Parent#Child]]
+
+Org heading searches also accept ::*Heading; numeric ::N selectors address a
+one-based line. Markdown .md and .qmd files are supported. Encoded filenames,
+spaces and file: URIs are decoded before matching. Markdown heading/block rules
+come from Obsidian, including Setext headings and ignored fenced-code headings.
+
+Explicit paths take precedence. Relative Org file: links try the source folder,
+then the vault root; wiki links try the root, then the source folder. Short Org
+wiki filenames may match several files. Multiple files or repeated headings
+remain separate choices, including two headings in the same file. The selected
+native Obsidian picker is used; before Obsidian setup, Org-to-Markdown choices
+use vim.ui.select(). Jumps preserve the jumplist and reveal folded targets.
+
+Cross-format searches stay within the source vault, excluding nested vaults
+and symlinks owned by another vault. By default, Org files are discovered on demand under
+the root, independently of org_agenda_files. Loaded unsaved target edits are
+read from buffers. Org IDs are resolved again on each lookup, so an ID link
+survives a saved file move; path links are NOT rewritten by this feature.
+
+Host integration ~
+Most configurations do not need opts.navigation. A host that already manages
+per-vault native services can supply these optional callbacks:
+>lua
+    navigation = {
+        org_files = function(buf, root)
+            -- Return the native OrgFiles service scoped to this vault.
+            return my_workspace.files_for(buf, root)
+        end,
+        prepare_markdown = function(buf)
+            -- Prepare native Obsidian for the source buffer's vault.
+            my_workspace.ensure_obsidian(buf)
+        end,
+    }
+<
+org_files replaces only Org discovery; Orgsidian calls load_sync(true) before
+each cross-format lookup. The callback owns service freshness and vault scope.
+prepare_markdown runs before resolving an Org-to-Markdown crossing. Callbacks
+do not replace parsing, target resolution, mappings or native-link delegation.
+
+require("orgsidian.navigation").attach_org({service})
+                                        *orgsidian.navigation.attach_org()*
+    Attach a host-created OrgLinks service after replacing the native instance.
+    Repeated attachment is idempotent. Normal configurations attach on entering
+    an Org buffer and do not need this call.
+
+require("orgsidian.navigation").attach_obsidian()
+                                   *orgsidian.navigation.attach_obsidian()*
+    Attach the current native definition handler and follow_link command.
+    setup() and supported buffer events do this automatically; hosts that
+    replace native handlers later can explicitly reattach. Repeated attachment
+    does not nest wrappers. Native command argument/completion metadata remains.
+
 ==============================================================================
 ADDITIONAL PLUGINS                                      *orgsidian-plugins*
 

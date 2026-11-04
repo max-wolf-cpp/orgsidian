@@ -37,6 +37,8 @@ function M.setup(opts)
         return false
     end
 
+    require("orgsidian.navigation").setup()
+
     return true
 end
 
