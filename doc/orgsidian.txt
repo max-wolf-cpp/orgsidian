@@ -469,6 +469,98 @@ Existing user/theme definitions are retained. The extmark namespace remains
 orgmode.clock_totals for compatibility with existing integrations.
 
 ==============================================================================
+VISUAL ADAPTATION                                        *orgsidian-visual*
+
+Visual choices belong to your configuration. Orgsidian provides the adapters;
+it does not ship a color palette or require a particular theme. Use opts.visual
+alongside the native orgmode/obsidian settings and generic plugins entries:
+>lua
+    visual = {
+        highlights = {
+            ["@org.agenda.day"] = { link = "Title" },
+            ["@org.agenda.time_grid"] = { link = "Special" },
+        },
+        agenda = {},
+        org = {
+            conceallevel = 2,
+            concealcursor = "",
+        },
+        checkboxes = {
+            concealcursor = false,
+            symbols = {
+                todo = { "o", "@org.checkbox" },
+                done = { "x", "@org.checkbox.checked" },
+                half = { "-", "@org.checkbox.halfchecked" },
+            },
+        },
+    },
+<
+Every section is optional. Omitting visual leaves native visual choices intact;
+the sample enables adapters explicitly and is not a set of plugin defaults.
+Native plugin appearance settings (e.g. bullets/headlines options) continue to
+pass through opts.plugins; Org keyword definitions stay in opts.orgmode.
+
+highlights ~
+    A map of highlight names to native nvim_set_hl definitions, or a function
+    returning that map. Supports fg/bg, bold/italic and links, among other native
+    fields. Use bold = true, not a theme-specific style = { "bold" } field.
+    Functions run on setup and after ColorScheme, so your configuration can read
+    the current theme's palette without coupling Orgsidian to that theme.
+
+    Definitions replace the whole group, just as nvim_set_hl does. Removed
+    overrides restore their captured baseline only if the group still holds
+    Orgsidian's last value; independent changes are retained. A theme change
+    starts a new baseline. Callback/native highlight errors are reported clearly;
+    setup returns false on failure. Earlier native setup changes are not rolled
+    back. Repeated setup keeps one ColorScheme handler.
+
+agenda ~
+    A table enabling semantic agenda ranges that native Orgmode shares with
+    other text. Each optional field is a highlight group name, or false to
+    disable that individual range. An empty table uses these group names:
+        overdue   @org.agenda.deadline.overdue
+        hint      @org.agenda.hint
+        filter    @org.agenda.filter
+        now       @org.agenda.now
+
+    overdue distinguishes a past deadline from a deadline due today. hint
+    separates the search instruction from the title; filter colors only the
+    searched tag. now colors the current-time marker independently of scheduled
+    task times. No text is rewritten. The native line's groups are restored
+    after compilation, and repeated attachment does not nest ranges.
+
+    Default group names link to native groups when no override is supplied.
+    Set agenda = false or omit it to retain native compilation. Weekday,
+    weekend, today, scheduled/deadline, time-grid and tag styling are ordinary
+    highlight overrides. For tags inheriting the row color without bold, link
+    @org.agenda.tag to a separate group defined as an empty table.
+
+checkboxes ~
+    Enables a whole-checkbox renderer, including both brackets. symbols maps
+    todo/done/half to { symbol, highlight_group }. Missing states retain native
+    text. concealcursor defaults to false: on the cursor row the original text
+    stays visible but keeps its state highlight; true overlays that row too.
+    Set false or omit symbols to remove the decoration provider.
+
+    When using org-bullets, set its native symbols.checkboxes = false in the
+    corresponding opts.plugins entry. This avoids two renderers for one node.
+    Headline/list bullets still belong to that plugin's native settings. No
+    symbols or colors are copied from one plugin's configuration implicitly.
+
+org ~
+    Optional window-local conceallevel (0..3) and concealcursor (native n/v/i/c
+    flags). Applied to normal Org document windows, including new splits. On
+    leaving Org or removing the settings, values are restored when still owned
+    by the adapter; independent changes are retained. Other ftplugin settings
+    are left to the native plugins/user configuration.
+
+The plugin also ships an extending Org highlight query: directive names, values
+and title values have separate captures, CLOCK labels use @org.plan, and
+priority badges retain their highlight priority. Capture names contain no theme
+colors; style them through visual.highlights. The query does not replace the
+native Org query.
+
+==============================================================================
 ADDITIONAL PLUGINS                                      *orgsidian-plugins*
 
 Declare repositories in the dependencies of your Orgsidian plugin-manager

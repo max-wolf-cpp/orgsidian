@@ -8,6 +8,7 @@ local M = {}
 ---@field navigation? orgsidian.NavigationConfig
 ---@field ui? orgsidian.UIOptions
 ---@field formatter? orgsidian.FormatterOptions
+---@field visual? orgsidian.VisualOptions
 
 ---@type orgsidian.Config
 M.options = {}
@@ -25,6 +26,7 @@ function M.setup(opts)
     require("orgsidian.navigation").validate(opts.navigation)
     require("orgsidian.ui.options").validate(opts.ui)
     require("orgsidian.formatter").validate(opts.formatter)
+    require("orgsidian.visual.options").validate(opts.visual)
 
     M.options = vim.deepcopy(opts)
 end

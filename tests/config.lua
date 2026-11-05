@@ -142,6 +142,25 @@ for _, invalid in ipairs({
     assert(config.options == previous and #calls == 0)
 end
 
+-- Visual settings are validated before any native plugin is configured.
+for _, invalid in ipairs({
+    false,
+    { highlights = "blue" },
+    { highlights = { Example = false } },
+    { agenda = true },
+    { agenda = { now = "" } },
+    { checkboxes = true },
+    { checkboxes = { concealcursor = "yes" } },
+    { checkboxes = { symbols = { todo = { "x" } } } },
+    { checkboxes = { symbols = { unknown = { "x", "Normal" } } } },
+    { org = { conceallevel = 4 } },
+    { org = { conceallevel = 1.5 } },
+    { org = { concealcursor = "z" } },
+}) do
+    assert(not pcall(plugin.setup, { orgmode = {}, visual = invalid }))
+    assert(config.options == previous and #calls == 0)
+end
+
 -- A native exception produces one useful error and stops subsequent setup calls.
 reset()
 failures.orgmode = "invalid org option"

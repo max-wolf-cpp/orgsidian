@@ -23,6 +23,7 @@ function M.setup(options)
             },
             opts = {
                 ui = options.ui,
+                visual = options.visual,
                 formatter = options.formatter,
                 orgmode = vim.tbl_deep_extend("force", {
                     org_agenda_files = agenda,

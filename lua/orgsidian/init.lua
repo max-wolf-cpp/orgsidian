@@ -42,6 +42,14 @@ function M.setup(opts)
     require("orgsidian.formatter").setup()
     require("orgsidian.clock_totals").setup()
 
+    local styled, visual_error = require("orgsidian.visual").setup(options.visual)
+
+    if not styled then
+        vim.notify(visual_error, vim.log.levels.ERROR, { title = "Orgsidian" })
+
+        return false
+    end
+
     return true
 end
 
