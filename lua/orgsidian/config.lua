@@ -9,12 +9,13 @@ local M = {}
 ---@field ui? orgsidian.UIOptions
 ---@field formatter? orgsidian.FormatterOptions
 ---@field visual? orgsidian.VisualOptions
+---@field sync? orgsidian.SyncOptions
 
 ---@type orgsidian.Config
 M.options = {}
 
 ---@param opts? orgsidian.Config
-function M.setup(opts)
+function M.validate(opts)
     vim.validate("opts", opts, "table", true)
     opts = opts or {}
 
@@ -27,8 +28,24 @@ function M.setup(opts)
     require("orgsidian.ui.options").validate(opts.ui)
     require("orgsidian.formatter").validate(opts.formatter)
     require("orgsidian.visual.options").validate(opts.visual)
+    require("orgsidian.workspace.schema").validate_sync(opts.sync)
+end
 
-    M.options = vim.deepcopy(opts)
+---@param opts? orgsidian.Config
+function M.setup(opts)
+    M.validate(opts)
+    M.options = vim.deepcopy(opts or {})
+end
+
+---Stage-one resolver: callers opt into local settings explicitly. Existing
+---consumers still read options until their workspace adapters are migrated.
+---@param buf? integer
+---@return orgsidian.Config
+---@return string? error
+function M.for_buffer(buf)
+    local workspace, err = require("orgsidian.workspace").for_buffer(buf)
+
+    return workspace and workspace.options or vim.deepcopy(M.options), err
 end
 
 return M

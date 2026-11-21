@@ -10,8 +10,9 @@ Orgsidian loads its required plugins and forwards their configuration. Additiona
 plugins can be configured through the same entry point.
 Cross-format navigation, a relationship index, a live context panel and virtual
 file statistics/previews work inside detected vaults. Structural Org formatting
-and opt-in time totals also work outside vaults. Sync and vault-local
-settings have not been migrated yet.
+and opt-in time totals also work outside vaults. A vault-local settings loader
+is available as an explicit API; automatic controller integration and sync
+remain to be migrated.
 
 ==============================================================================
 DEPENDENCIES                                          *orgsidian-dependencies*
@@ -176,6 +177,124 @@ This module discovers roots; it does not create workspaces or load vault-local
 Lua settings. The native Obsidian workspaces setting remains separate. When
 supplying a root detected by a custom rule to Obsidian, use a strict workspace
 so native .obsidian discovery cannot replace that root.
+==============================================================================
+VAULT-LOCAL SETTINGS API                                 *orgsidian-workspace*
+
+Stage one: the loader/resolver below is available, but existing native adapters
+do NOT yet apply its results automatically. setup() does not read local files;
+the current JSON loader and default .obsidian directory marker remain until
+the controller migration. No reload command or watcher is installed at this
+stage. Call the API explicitly to inspect/test the resolved settings.
+
+A vault's .orgsidian.lua returns a settings table:
+>lua
+    return {
+        name = "Work",
+        obsidian = {
+            notes_subdir = "Notes",
+            templates = { folder = "Templates" },
+            note_id_func = function(title)
+                return title or os.date("%Y-%m-%d-%H-%M")
+            end,
+        },
+        orgmode = {
+            org_agenda_files = { "Tasks/**/*.org" },
+            org_default_notes_file = "Tasks/inbox.org",
+        },
+        formatter = { format_on_save = true },
+        sync = { enabled = false },
+    }
+<
+Accepted sections are name, obsidian, orgmode, formatter and sync. Native
+Obsidian/Orgmode settings retain their native keys/functions. Structural section
+types, formatter fields and basic sync value types are validated here; detailed
+native option semantics belong to the native adapters. Unknown top-level fields
+and cyclic tables are rejected. name must be nonblank when supplied.
+
+Dependency/plugin installation, visual settings, keymaps and vault discovery
+remain global. obsidian.workspaces cannot be redefined locally; the controller
+owns workspace identity. The top-level sync table holds vault Git settings
+(enabled, repo, branch, commit_message), separate from obsidian.sync options.
+It is data only at this stage and does not start Git operations.
+
+Execution and paths ~
+The loader uses vim.secure.read() and executes the exact returned bytes as text
+Lua, without rereading through dofile/loadfile. Neovim's trust prompt/database
+controls execution; editing the contents requires renewed trust. The loader
+does not enable 'exrc', change cwd or offer a bypass around native trust.
+
+The chunk receives a first vararg containing root and config_path:
+>lua
+    local vault = ...
+
+    return {
+        orgmode = {
+            org_default_notes_file = vim.fs.joinpath(vault.root, "Tasks/inbox.org"),
+        },
+    }
+<
+File lookup/root metadata are absolute and independent of cwd. Relative strings
+inside native option tables remain unchanged in the stage-one result; native
+path semantics/root-relative conversion will be handled by the adapters. Lua
+code is trusted configuration, not a sandbox. Stored settings are protected on
+failure; arbitrary side effects performed by that code cannot be rolled back.
+
+Merging and caching ~
+Resolution always starts from a fresh copy of the global setup options, then
+merges that root's accepted local table. Maps merge recursively; nonempty lists
+replace whole values. An empty table clears an existing list and inherits
+unspecified keys from an existing map. false is an override. Function identities
+are retained; returned mutable tables are independent from cached/global tables.
+Local names are returned as context metadata, not passed to native options.
+
+Accepted Lua results are cached per canonical root and filesystem stamp
+(path/type/size/timestamps/inode). Unchanged files are not reread or executed;
+new global defaults are still remerged on every call. Changed/created/removed
+files are observed on the next explicit API lookup. reload() forces a new trust
+check/execution, including after :trust without a filesystem change. No polling
+timer or native plugin setup is involved. Reentrant lookups from trust/editor
+callbacks return status loading and the previous accepted/global snapshot; even
+a forced reload cannot execute the same root a second time during that read.
+
+Syntax, runtime, read and validation errors report the path and preserve the
+last accepted local settings of that root. First-load errors use global options.
+Cached errors do not repeatedly notify. Missing files use globals and discard
+the old local result. A trust refusal uses globals, discards old local functions
+and never executes the refused file. Other roots remain independent.
+
+require("orgsidian.workspace").load({root})      *orgsidian.workspace.load()*
+    Load .orgsidian.lua in an existing directory, irrespective of whether that
+    directory matches the configured discovery marker. Returns context, error.
+    Incorrect root arguments raise a programming error. The context contains:
+        root, config_path       Absolute paths.
+        name                    Local name or root basename.
+        options                 Fresh global + accepted local settings.
+        status                  loaded, missing, untrusted, fallback, error
+                                or loading (reentrant read).
+        error                   Error text, also returned as the second result.
+
+    fallback means an invalid version used that root's last good local table;
+    error means no good local result exists. untrusted/missing are not Lua
+    errors. Loading does not configure Obsidian, Orgmode or Orgsidian consumers.
+
+reload({root})                                *orgsidian.workspace.reload()*
+    Force reading/trust/execution again. Same results as load().
+
+for_buffer({buf})                         *orgsidian.workspace.for_buffer()*
+    Discover the buffer's vault with the current vault rule, then load it.
+    Defaults to the current buffer. Returns nil outside a vault or for a tool
+    buffer. Named buffers follow their path; unnamed normal buffers use cwd.
+    To test file-marker discovery now, explicitly configure vault.marker as
+    ".orgsidian.lua" and vault.marker_type as "file".
+
+clear({root})                                 *orgsidian.workspace.clear()*
+    Forget this root's cache/last good result. Omit root to clear every root.
+
+require("orgsidian.config").for_buffer({buf})     *orgsidian.config.for_buffer()*
+    Return effective options, error for a vault document, or a fresh global
+    options copy outside a vault. This explicit resolver does not replace the
+    global config.options table or apply the options to a native plugin.
+
 ==============================================================================
 NAVIGATION                                              *orgsidian-navigation*
 

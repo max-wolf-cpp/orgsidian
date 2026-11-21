@@ -117,6 +117,7 @@ for _, invalid in ipairs({ false, "invalid", 42 }) do
     assert(not pcall(plugin.setup, { orgmode = {}, navigation = { org_files = invalid } }))
     assert(not pcall(plugin.setup, { orgmode = {}, navigation = { prepare_markdown = invalid } }))
     assert(not pcall(plugin.setup, { orgmode = {}, formatter = invalid }))
+    assert(not pcall(plugin.setup, { orgmode = {}, sync = invalid }))
     if invalid ~= false then
         assert(not pcall(plugin.setup, { orgmode = {}, formatter = { format_on_save = invalid } }))
     end
