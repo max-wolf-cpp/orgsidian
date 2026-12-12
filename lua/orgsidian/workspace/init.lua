@@ -67,6 +67,30 @@ local function failed(entry, path, reason)
     vim.notify(entry.error, vim.log.levels.ERROR, { title = "Orgsidian" })
 end
 
+local function keep_trust_view(source, path)
+    local view = vim.api.nvim_get_current_win()
+    if view == source then
+        return
+    end
+
+    local buf = vim.api.nvim_win_get_buf(view)
+    local canonical = require("orgsidian.paths").canonical
+    if canonical(vim.api.nvim_buf_get_name(buf)) ~= canonical(path) then
+        return
+    end
+
+    -- File detection can return focus to the source after secure.read opens View.
+    vim.schedule(function()
+        if
+            vim.api.nvim_get_current_win() == source
+            and vim.api.nvim_win_is_valid(view)
+            and vim.api.nvim_win_get_buf(view) == buf
+        then
+            vim.api.nvim_set_current_win(view)
+        end
+    end)
+end
+
 local function read(root, entry, stat, reason, code)
     local path = vim.fs.joinpath(root, ".orgsidian.lua")
 
@@ -84,6 +108,7 @@ local function read(root, entry, stat, reason, code)
         return
     end
 
+    local source = vim.api.nvim_get_current_win()
     local trusted, contents = pcall(vim.secure.read, path)
 
     if not trusted then
@@ -97,6 +122,7 @@ local function read(root, entry, stat, reason, code)
         entry.accepted = nil
         entry.status = "untrusted"
         entry.error = nil
+        keep_trust_view(source, path)
 
         return
     end

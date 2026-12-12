@@ -58,4 +58,35 @@ assert(prompts == 2 and vim.g.trust_runs == 1)
 allow()
 assert(workspace.reload(vault).options.obsidian.notes_subdir == "Changed content")
 assert(vim.g.trust_runs == 2)
+
+-- Opening View during filetype detection must leave the settings ready for :trust.
+write("After View")
+vim.fn.confirm = function(_, choices)
+    assert(choices:find("&view", 1, true))
+    return 2
+end
+
+vim.cmd("filetype on")
+vim.api.nvim_create_autocmd("FileType", {
+    pattern = "markdown",
+    once = true,
+    callback = function()
+        assert(workspace.reload(vault).status == "untrusted")
+    end,
+})
+
+local note = vim.fs.joinpath(vault, "note.md")
+vim.fn.writefile({ "# Note" }, note)
+vim.cmd.edit(vim.fn.fnameescape(note))
+
+local canonical = require("orgsidian.paths").canonical
+local focused = vim.wait(2000, function()
+    return canonical(vim.api.nvim_buf_get_name(0)) == canonical(path)
+end)
+assert(focused, "View did not focus the settings buffer")
+assert(vim.g.trust_runs == 2)
+
+vim.cmd.trust()
+assert(workspace.reload(vault).options.obsidian.notes_subdir == "After View")
+assert(vim.g.trust_runs == 3)
 print("Native trust allow/change/deny checks passed")
