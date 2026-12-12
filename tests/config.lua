@@ -87,7 +87,7 @@ assert(options.orgmode.native_mutation == nil and config.options.orgmode.native_
 -- Even shared tables in the two namespaces produce independent native copies.
 reset()
 mutate_options = true
-local shared = { templates = { folder = "Shared" } }
+local shared = { templates = { folder = "Shared" }, workspaces = {} }
 
 assert(plugin.setup({ orgmode = shared, obsidian = shared }) == true)
 assert(calls[1].options ~= calls[2].options)
@@ -104,7 +104,7 @@ assert(#calls == 1 and calls[1].name == "orgmode" and next(calls[1].options) == 
 reset()
 
 assert(plugin.setup({ obsidian = {} }) == true)
-assert(#calls == 1 and calls[1].name == "obsidian" and next(calls[1].options) == nil)
+assert(#calls == 0, "An empty Obsidian section defers setup until entering a vault")
 
 -- Validate both sections before any native setup or configuration replacement.
 reset()
@@ -166,7 +166,7 @@ end
 reset()
 failures.orgmode = "invalid org option"
 
-assert(plugin.setup({ orgmode = {}, obsidian = {} }) == false)
+assert(plugin.setup({ orgmode = {}, obsidian = { workspaces = {} } }) == false)
 assert(#calls == 1 and calls[1].name == "orgmode")
 assert(#notifications == 1 and notifications[1].title == "Orgsidian")
 assert(notifications[1].level == vim.log.levels.ERROR)
@@ -177,7 +177,7 @@ assert(notifications[1].message:find("invalid org option", 1, true))
 reset()
 failures.obsidian = "workspace is missing"
 
-assert(plugin.setup({ orgmode = {}, obsidian = {} }) == false)
+assert(plugin.setup({ orgmode = {}, obsidian = { workspaces = {} } }) == false)
 assert(#calls == 2 and #notifications == 1)
 assert(notifications[1].message:find("obsidian", 1, true))
 assert(notifications[1].message:find("workspace is missing", 1, true))

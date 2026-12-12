@@ -10,9 +10,8 @@ Orgsidian loads its required plugins and forwards their configuration. Additiona
 plugins can be configured through the same entry point.
 Cross-format navigation, a relationship index, a live context panel and virtual
 file statistics/previews work inside detected vaults. Structural Org formatting
-and opt-in time totals also work outside vaults. A vault-local settings loader
-is available as an explicit API; automatic controller integration and sync
-remain to be migrated.
+and opt-in time totals also work outside vaults. A .orgsidian.lua in the vault
+root can set up local note folders, templates, agenda files and formatting.
 
 ==============================================================================
 DEPENDENCIES                                          *orgsidian-dependencies*
@@ -49,13 +48,10 @@ Add the plugin to 'runtimepath' through your plugin manager, then configure it:
 >lua
     require("orgsidian").setup({
         orgmode = {
-            org_agenda_files = { "~/vault/tasks/**/*.org" },
-            org_default_notes_file = "~/vault/inbox.org",
+            org_agenda_files = { "Tasks/**/*.org" },
+            org_default_notes_file = "Tasks/inbox.org",
         },
         obsidian = {
-            workspaces = {
-                { name = "Notes", path = "~/vault" },
-            },
             notes_subdir = "Notes",
             templates = { folder = "Templates" },
             note_id_func = function(title)
@@ -77,19 +73,22 @@ setup({opts})
 CONFIGURATION                                            *orgsidian-config*
 
 obsidian ~
-    Optional table passed unchanged in content to require("obsidian").setup().
-    Accepts native Obsidian options, including nested tables and functions.
-    A valid workspace is required by Obsidian; Orgsidian does not invent one.
+    Optional table of native Obsidian options, including tables and functions.
+    Without workspaces or dir, Orgsidian configures Obsidian when the first
+    Markdown or Quarto buffer in a detected vault is opened. It registers and
+    switches native workspaces automatically as other vaults are opened.
+    If workspaces or dir is supplied, Obsidian owns workspace selection and
+    the vault-local obsidian section has no effect.
 
 orgmode ~
-    Optional table passed unchanged in content to require("orgmode").setup().
+    Optional table passed to require("orgmode").setup() as global defaults.
     Accepts native Orgmode options, including mappings and capture templates.
+    Each detected vault gets its own agenda files, links and capture context.
 
-An omitted section is not configured. An explicit empty table invokes the
-corresponding plugin with its defaults; those defaults still must satisfy the
-plugin's own requirements. setup() without sections checks dependencies and
-installs navigation, contextual UI and Org editing hooks, without configuring
-either native plugin.
+An omitted section is not configured. An explicit empty table enables the
+corresponding integration with native defaults. setup() without sections checks
+dependencies and installs navigation, contextual UI and Org editing hooks
+without configuring either native plugin.
 Both dependencies remain required even if only one section is supplied.
 
 Orgsidian validates only the outer table and section types. Native plugins own
@@ -102,17 +101,16 @@ Each setup call copies the supplied configuration. Each native setup receives
 another independent copy, so native mutations do not change the caller's tables
 or Orgsidian's stored configuration. Function identities are retained.
 
-Orgmode is configured first, then Obsidian. A thrown exception is reported with
-the plugin name and stops subsequent setup calls. Earlier native changes are
-not rolled back. Repeated calls forward supplied sections again and retain the
-native plugins' setup lifecycle; this is not a hot-reload mechanism. Configure
-them through Orgsidian rather than also calling their setup separately.
+Orgmode and explicitly configured Obsidian workspaces are set up during setup().
+Managed Obsidian setup is deferred until the first vault is opened. Use
+|:Orgsidian-reload| for vault-local changes. Configure the native plugins
+through Orgsidian so it can keep their workspace options in sync.
 
 ==============================================================================
 VAULT DISCOVERY                                          *orgsidian-vault*
 
-The default vault is the nearest ancestor with a .obsidian DIRECTORY. A file
-named .obsidian is not a match. Nested markers define independent vaults.
+The default vault is the nearest ancestor with a .orgsidian.lua regular file
+or a .obsidian directory. Nested markers define independent vaults.
 Configure discovery through opts.vault:
 >lua
     require("orgsidian").setup({
@@ -124,14 +122,17 @@ Configure discovery through opts.vault:
     })
 <
 marker ~
-    Nonempty marker basename. A custom name replaces .obsidian rather than
-    adding a second fallback. Use find_root for rules beyond a single basename.
+    Nonempty marker basename. An explicit marker replaces both defaults.
+    Use find_root for rules beyond a single basename.
 
 marker_type ~
     "directory" (default) or "file". For example, a file marker can be selected
     with marker = ".vault.lua", marker_type = "file". The detector only checks
-    filesystem presence; it never executes or reads marker contents. The default
-    has not changed to a Lua configuration file.
+    filesystem presence; the separate settings loader handles Lua execution.
+
+require_for_org ~
+    Boolean, default false. Require a detected vault to open Org agenda and
+    capture through Orgmode's global commands and prompt mappings.
 
 find_root ~
     Optional function(directory) returning an absolute vault-root directory or
@@ -144,8 +145,8 @@ find_root ~
     }
 <
     The input is an absolute, normalized starting directory. The returned root
-    must exist and contain the search directory. Returning nil does not fall
-    back to .obsidian. Resolver errors and invalid results return no vault and
+    must exist and contain the search directory. Returning nil stops discovery.
+    Resolver errors and invalid results return no vault and
     produce an error notification once per distinct message.
 
 The public module works without initializing the two native plugins:
@@ -173,18 +174,11 @@ creation/removal is reflected on the next lookup. Buffer path spelling is
 preserved; canonical paths are used only for root-identity checks. Existing
 context views may have their own refresh lifecycle.
 
-This module discovers roots; it does not create workspaces or load vault-local
-Lua settings. The native Obsidian workspaces setting remains separate. When
-supplying a root detected by a custom rule to Obsidian, use a strict workspace
-so native .obsidian discovery cannot replace that root.
-==============================================================================
-VAULT-LOCAL SETTINGS API                                 *orgsidian-workspace*
+The controller uses this module's discovered root to select the native
+workspace. Discovery alone does not read or execute vault-local settings.
 
-Stage one: the loader/resolver below is available, but existing native adapters
-do NOT yet apply its results automatically. setup() does not read local files;
-the current JSON loader and default .obsidian directory marker remain until
-the controller migration. No reload command or watcher is installed at this
-stage. Call the API explicitly to inspect/test the resolved settings.
+==============================================================================
+VAULT-LOCAL SETTINGS                                     *orgsidian-workspace*
 
 A vault's .orgsidian.lua returns a settings table:
 >lua
@@ -202,7 +196,6 @@ A vault's .orgsidian.lua returns a settings table:
             org_default_notes_file = "Tasks/inbox.org",
         },
         formatter = { format_on_save = true },
-        sync = { enabled = false },
     }
 <
 Accepted sections are name, obsidian, orgmode, formatter and sync. Native
@@ -211,11 +204,27 @@ types, formatter fields and basic sync value types are validated here; detailed
 native option semantics belong to the native adapters. Unknown top-level fields
 and cyclic tables are rejected. name must be nonblank when supplied.
 
-Dependency/plugin installation, visual settings, keymaps and vault discovery
-remain global. obsidian.workspaces cannot be redefined locally; the controller
-owns workspace identity. The top-level sync table holds vault Git settings
-(enabled, repo, branch, commit_message), separate from obsidian.sync options.
-It is data only at this stage and does not start Git operations.
+Keep dependency installation, Orgsidian visuals, keymaps and vault discovery
+in the global setup. The controller owns workspace identity; obsidian.workspaces
+and obsidian.dir are invalid vault-local keys. The optional top-level sync table
+is available as configuration data to callers of the workspace API. Orgsidian
+provides no Git sync command.
+
+Managed Obsidian applies the local name and obsidian overrides when selecting
+the native workspace. Use native options such as notes_subdir, templates.folder,
+and note_id_func. Native workspace path options retain their normal semantics.
+
+For Orgmode, relative agenda paths, the inbox and capture targets are resolved
+from the vault root. Agenda discovery excludes nested vaults and files outside
+the root. Without a configured agenda or inbox, a vault uses **/*.org and
+inbox.org respectively. An explicit empty local agenda disables discovery.
+The formatter uses the settings of the Org buffer being written, including
+when saving several buffers together.
+
+To migrate a vault using .obsidian/nvim.json in a personal config, create
+.orgsidian.lua in its root and put the corresponding native options in the
+obsidian table above. Orgsidian reads .orgsidian.lua. The .obsidian directory
+continues to mark an existing vault.
 
 Execution and paths ~
 The loader uses vim.secure.read() and executes the exact returned bytes as text
@@ -234,8 +243,8 @@ The chunk receives a first vararg containing root and config_path:
     }
 <
 File lookup/root metadata are absolute and independent of cwd. Relative strings
-inside native option tables remain unchanged in the stage-one result; native
-path semantics/root-relative conversion will be handled by the adapters. Lua
+inside native option tables remain unchanged in the result of the loader;
+the controllers interpret them when applying the settings. Lua
 code is trusted configuration, not a sandbox. Stored settings are protected on
 failure; arbitrary side effects performed by that code cannot be rolled back.
 
@@ -250,9 +259,9 @@ Local names are returned as context metadata, not passed to native options.
 Accepted Lua results are cached per canonical root and filesystem stamp
 (path/type/size/timestamps/inode). Unchanged files are not reread or executed;
 new global defaults are still remerged on every call. Changed/created/removed
-files are observed on the next explicit API lookup. reload() forces a new trust
-check/execution, including after :trust without a filesystem change. No polling
-timer or native plugin setup is involved. Reentrant lookups from trust/editor
+files are observed on the next lookup, such as entering a vault document.
+|:Orgsidian-reload| forces a new trust check and applies the settings again.
+There is no polling timer. Reentrant lookups from trust/editor
 callbacks return status loading and the previous accepted/global snapshot; even
 a forced reload cannot execute the same root a second time during that read.
 
@@ -284,8 +293,6 @@ for_buffer({buf})                         *orgsidian.workspace.for_buffer()*
     Discover the buffer's vault with the current vault rule, then load it.
     Defaults to the current buffer. Returns nil outside a vault or for a tool
     buffer. Named buffers follow their path; unnamed normal buffers use cwd.
-    To test file-marker discovery now, explicitly configure vault.marker as
-    ".orgsidian.lua" and vault.marker_type as "file".
 
 clear({root})                                 *orgsidian.workspace.clear()*
     Forget this root's cache/last good result. Omit root to clear every root.
@@ -407,6 +414,10 @@ Commands ~
 
     :Orgsidian refresh                         *:Orgsidian-refresh*
         Rescan the current document's vault. Publishes to all attached views.
+
+    :Orgsidian reload                           *:Orgsidian-reload*
+        Reread and apply .orgsidian.lua for the current vault. Run it from a
+        vault document or the settings file after saving changes or trusting it.
 
     :Orgsidian annotations line|block|after|below|off
                                                 *:Orgsidian-annotations*

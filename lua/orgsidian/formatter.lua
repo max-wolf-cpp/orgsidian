@@ -34,9 +34,16 @@ local function in_buffer(buf, action)
     return vim.api.nvim_buf_call(buf, action)
 end
 
-function M.align_tags(prefix, text)
+function M.tag_column(buf)
+    local workspace = require("orgsidian.workspace").for_buffer(buf)
+    local options = require("orgsidian.workspace.org").options(workspace)
+
+    return options and options.org_tags_column or require("orgmode.config").org_tags_column
+end
+
+function M.align_tags(prefix, text, column)
     prefix = prefix:gsub("%s+$", "")
-    local column = require("orgmode.config").org_tags_column
+    column = column or M.tag_column()
     local target = column < 0 and math.abs(column) - vim.fn.strdisplaywidth(text) or column
     local gap = math.max(1, target - vim.fn.strdisplaywidth(prefix))
 
@@ -48,6 +55,7 @@ end
 local function format_range(first, last)
     local buf = vim.api.nvim_get_current_buf()
     local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    local column = M.tag_column(buf)
     first, last = math.max(1, first), math.min(#lines, last)
     local file = require("orgmode.files.file"):new({ filename = vim.api.nvim_buf_get_name(buf), lines = lines })
     file.bufnr = function()
@@ -71,7 +79,7 @@ local function format_range(first, last)
                 local prefix = lines[row + 1]:sub(1, col)
                 local text = file:get_node_text(tags)
                 -- Preserve tag identities verbatim, including hyphens.
-                replace(row, row + 1, { M.align_tags(prefix, text) })
+                replace(row, row + 1, { M.align_tags(prefix, text, column) })
             end
         end
 
@@ -197,7 +205,11 @@ function M.setup()
     vim.api.nvim_create_autocmd("BufWritePre", {
         group = group,
         callback = function(event)
-            local options = require("orgsidian.config").options.formatter or {}
+            if not writable(event.buf) then
+                return
+            end
+
+            local options = require("orgsidian.config").for_buffer(event.buf).formatter or {}
 
             if options.format_on_save then
                 M.document(event.buf)

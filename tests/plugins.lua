@@ -43,7 +43,7 @@ local config = require("orgsidian.config")
 -- Core setup precedes additions; additions retain the declared order.
 assert(plugin.setup({
     orgmode = {},
-    obsidian = {},
+    obsidian = { workspaces = {} },
     plugins = {
         { module = "extra-second", opts = { enabled = false } },
         { module = "extra-first", opts = { values = { "one", "two" } } },

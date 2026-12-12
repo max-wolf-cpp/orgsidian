@@ -1,9 +1,10 @@
 local M = {}
 
 ---@class orgsidian.VaultConfig
----@field marker? string Marker basename, defaulting to .obsidian.
----@field marker_type? 'directory'|'file' Defaults to directory.
+---@field marker? string Override the default vault markers.
+---@field marker_type? 'directory'|'file' Defaults to directory for custom markers.
 ---@field find_root? fun(directory: string): string? Overrides marker discovery.
+---@field require_for_org? boolean Restrict agenda and capture commands to vaults.
 
 ---@param opts? orgsidian.VaultConfig
 function M.validate(opts)
@@ -16,6 +17,7 @@ function M.validate(opts)
     vim.validate("opts.vault.marker", opts.marker, "string", true)
     vim.validate("opts.vault.marker_type", opts.marker_type, "string", true)
     vim.validate("opts.vault.find_root", opts.find_root, "function", true)
+    vim.validate("opts.vault.require_for_org", opts.require_for_org, "boolean", true)
 
     if opts.marker then
         -- stylua: ignore
@@ -91,15 +93,22 @@ function M.find_root_for_dir(directory)
         return root
     end
 
-    local marker = opts.marker or ".obsidian"
-    local marker_type = opts.marker_type or "directory"
     local current = start
 
     while current do
-        local stat = vim.uv.fs_stat(vim.fs.joinpath(current, marker))
+        if opts.marker or opts.marker_type then
+            local stat = vim.uv.fs_stat(vim.fs.joinpath(current, opts.marker or ".obsidian"))
 
-        if stat and stat.type == marker_type then
-            return current
+            if stat and stat.type == (opts.marker_type or "directory") then
+                return current
+            end
+        else
+            local settings = vim.uv.fs_stat(vim.fs.joinpath(current, ".orgsidian.lua"))
+            local legacy = vim.uv.fs_stat(vim.fs.joinpath(current, ".obsidian"))
+
+            if (settings and settings.type == "file") or (legacy and legacy.type == "directory") then
+                return current
+            end
         end
 
         local parent = vim.fs.dirname(current)

@@ -61,6 +61,27 @@ function M.validate(options)
     })
 
     assert(not options.obsidian or options.obsidian.workspaces == nil, "Vault settings cannot redefine workspaces")
+    assert(not options.obsidian or options.obsidian.dir == nil, "Vault settings cannot redefine the vault directory")
+
+    local org = options.orgmode or {}
+    vim.validate("org_agenda_files", org.org_agenda_files, { "string", "table" }, true)
+    vim.validate("org_default_notes_file", org.org_default_notes_file, "string", true)
+    vim.validate("org_capture_templates", org.org_capture_templates, "table", true)
+    vim.validate("org_tags_column", org.org_tags_column, "number", true)
+
+    if type(org.org_agenda_files) == "table" then
+        assert(vim.islist(org.org_agenda_files), "org_agenda_files must be a list of paths")
+
+        for _, path in ipairs(org.org_agenda_files) do
+            vim.validate("agenda path", path, "string")
+        end
+    end
+
+    for _, template in pairs(org.org_capture_templates or {}) do
+        if type(template) == "table" then
+            vim.validate("capture target", template.target, "string", true)
+        end
+    end
 end
 
 ---@param options? orgsidian.SyncOptions

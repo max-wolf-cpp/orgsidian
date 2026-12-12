@@ -13,9 +13,14 @@ function M.setup(opts)
     end
 
     local options = require("orgsidian.config").options
+    local obsidian = require("orgsidian.workspace.obsidian")
 
     for _, name in ipairs({ "orgmode", "obsidian" }) do
-        if options[name] then
+        if options[name] and (name ~= "obsidian" or not obsidian.manages(options.obsidian)) then
+            if name == "orgmode" then
+                require("orgsidian.workspace.org").restore_baseline()
+            end
+
             -- Native setup may mutate options; isolate it from our stored copy too.
             local plugin_options = vim.deepcopy(options[name])
             local ok, err = pcall(require(name).setup, plugin_options)
@@ -37,6 +42,7 @@ function M.setup(opts)
         return false
     end
 
+    require("orgsidian.workspace.controller").setup(options)
     require("orgsidian.navigation").setup()
     require("orgsidian.ui").setup(options.ui)
     require("orgsidian.formatter").setup()

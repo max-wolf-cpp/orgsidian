@@ -29,8 +29,13 @@ function M.resolve(link, from, buf)
 
     local options = require("orgsidian.config").options.navigation or {}
 
-    if to_markdown and options.prepare_markdown then
-        options.prepare_markdown(buf)
+    if to_markdown then
+        if options.prepare_markdown then
+            options.prepare_markdown(buf)
+        else
+            local workspace = require("orgsidian.workspace").load(root)
+            require("orgsidian.workspace.obsidian").ensure(buf, workspace)
+        end
     end
 
     local files = to_org and require("orgsidian.navigation.files").get(buf, root) or nil

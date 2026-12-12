@@ -32,7 +32,7 @@ function M.setup(options)
                     win_border = "rounded",
                 }, options.orgmode or {}),
                 obsidian = {
-                    workspaces = workspaces,
+                    workspaces = not options.managed and workspaces or nil,
                     legacy_commands = false,
                     ui = { enable = false },
                     frontmatter = { enabled = false },

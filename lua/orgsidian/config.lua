@@ -37,8 +37,7 @@ function M.setup(opts)
     M.options = vim.deepcopy(opts or {})
 end
 
----Stage-one resolver: callers opt into local settings explicitly. Existing
----consumers still read options until their workspace adapters are migrated.
+---Resolve settings for a specific buffer without switching the active vault.
 ---@param buf? integer
 ---@return orgsidian.Config
 ---@return string? error

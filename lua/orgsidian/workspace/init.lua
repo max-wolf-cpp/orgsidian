@@ -10,6 +10,7 @@ local cache = {}
 ---@field config_path string Absolute .orgsidian.lua path.
 ---@field name string
 ---@field options orgsidian.Config Global baseline plus accepted local settings.
+---@field overrides orgsidian.WorkspaceOptions Local settings before merging.
 ---@field status orgsidian.WorkspaceStatus
 ---@field error? string
 
@@ -54,6 +55,7 @@ local function context(root, entry)
         config_path = vim.fs.joinpath(root, ".orgsidian.lua"),
         name = name,
         options = merge.options(require("orgsidian.config").options, overrides),
+        overrides = overrides,
         status = entry.loading and "loading" or entry.status,
         error = not entry.loading and entry.error or nil,
     }

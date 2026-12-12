@@ -191,6 +191,7 @@ function M.refresh(buf, force)
     clear(buf)
     local now = os.time()
     local edits = {}
+    local column
 
     for _, section in ipairs(state.sections) do
         local minutes = section.minutes
@@ -214,7 +215,9 @@ function M.refresh(buf, force)
             local text = table.concat(parts)
 
             if section.tags then
-                text = require("orgsidian.formatter").align_tags(text:sub(1, #text - #section.tags), section.tags)
+                local formatter = require("orgsidian.formatter")
+                column = column or formatter.tag_column(buf)
+                text = formatter.align_tags(text:sub(1, #text - #section.tags), section.tags, column)
             end
 
             if text ~= section.text then

@@ -18,7 +18,7 @@ function M.backend(buf)
         return options.org_backend(buf)
     end
 
-    return require("orgmode").instance()
+    return require("orgsidian.workspace.org").backend(buf)
 end
 
 function M.panel_changed(state)

@@ -23,6 +23,12 @@ function M.setup(opts)
         require("orgsidian.ui.footer"),
     })
     vim.api.nvim_create_user_command("Orgsidian", function(args)
+        if args.fargs[1] == "reload" and #args.fargs == 1 then
+            require("orgsidian.workspace.controller").reload()
+
+            return
+        end
+
         if args.fargs[1] == "refresh" and #args.fargs == 1 then
             require("orgsidian.ui.buffers").refresh()
 
@@ -42,7 +48,7 @@ function M.setup(opts)
             or #args.fargs > 2
             or (args.fargs[2] and not vim.tbl_contains({ "float", "split" }, args.fargs[2]))
         then
-            warn("Usage: :Orgsidian panel [float|split] | refresh | annotations [line|block|after|below|off]")
+            warn("Usage: :Orgsidian panel [float|split] | refresh | reload | annotations [line|block|after|below|off]")
 
             return
         end
@@ -54,7 +60,7 @@ function M.setup(opts)
         complete = function(lead, line)
             local choices = line:match("^%s*Orgsidian%s+panel%s+") and { "float", "split" }
                 or line:match("^%s*Orgsidian%s+annotations%s+") and { "line", "block", "after", "below", "off" }
-                or { "panel", "refresh", "annotations" }
+                or { "panel", "refresh", "reload", "annotations" }
 
             return vim.tbl_filter(function(value)
                 return vim.startswith(value, lead)
