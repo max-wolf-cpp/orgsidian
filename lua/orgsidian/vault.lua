@@ -5,6 +5,7 @@ local M = {}
 ---@field marker_type? 'directory'|'file' Defaults to directory for custom markers.
 ---@field find_root? fun(directory: string): string? Overrides marker discovery.
 ---@field require_for_org? boolean Restrict agenda and capture commands to vaults.
+---@field workspaces? table<string, orgsidian.WorkspaceOptions> Vault roots and their inline overrides.
 
 ---@param opts? orgsidian.VaultConfig
 function M.validate(opts)
@@ -18,6 +19,13 @@ function M.validate(opts)
     vim.validate("opts.vault.marker_type", opts.marker_type, "string", true)
     vim.validate("opts.vault.find_root", opts.find_root, "function", true)
     vim.validate("opts.vault.require_for_org", opts.require_for_org, "boolean", true)
+    vim.validate("opts.vault.workspaces", opts.workspaces, "table", true)
+
+    for path, settings in pairs(opts.workspaces or {}) do
+        vim.validate("vault workspace path", path, "string")
+        assert(path ~= "" and not path:match("^%a[%w+.-]*://"), "Vault workspace path must name a directory")
+        require("orgsidian.workspace.schema").validate(settings)
+    end
 
     if opts.marker then
         -- stylua: ignore
@@ -60,7 +68,8 @@ function M.find_root_for_dir(directory)
     vim.validate("directory", directory, "string")
 
     local start = absolute(directory)
-    local opts = require("orgsidian.config").options.vault or {}
+    local config = require("orgsidian.config")
+    local opts = config.options.vault or {}
 
     if opts.find_root then
         local ok, root = pcall(function()
@@ -94,8 +103,17 @@ function M.find_root_for_dir(directory)
     end
 
     local current = start
+    local has_workspaces = next(config.workspaces) ~= nil
 
     while current do
+        if has_workspaces and config.workspaces[identity(current)] then
+            local stat = vim.uv.fs_stat(current)
+
+            if stat and stat.type == "directory" then
+                return current
+            end
+        end
+
         if opts.marker or opts.marker_type then
             local stat = vim.uv.fs_stat(vim.fs.joinpath(current, opts.marker or ".obsidian"))
 

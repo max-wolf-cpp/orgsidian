@@ -13,6 +13,7 @@ local M = {}
 
 ---@type orgsidian.Config
 M.options = {}
+M.workspaces = {}
 
 ---@param opts? orgsidian.Config
 function M.validate(opts)
@@ -34,7 +35,16 @@ end
 ---@param opts? orgsidian.Config
 function M.setup(opts)
     M.validate(opts)
-    M.options = vim.deepcopy(opts or {})
+    local options = vim.deepcopy(opts or {})
+    local workspaces = {}
+
+    for path, settings in pairs(options.vault and options.vault.workspaces or {}) do
+        local key = require("orgsidian.paths").canonical(vim.fs.abspath(path))
+        assert(workspaces[key] == nil, "Duplicate vault workspace: " .. path)
+        workspaces[key] = settings
+    end
+
+    M.options, M.workspaces = options, workspaces
 end
 
 ---Resolve settings for a specific buffer without switching the active vault.

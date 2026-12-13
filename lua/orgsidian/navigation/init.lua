@@ -4,6 +4,7 @@ local links = require("orgsidian.link")
 local org_wrappers = setmetatable({}, { __mode = "k" })
 local definition_wrapper
 local command_wrapper
+local enabled = false
 
 ---@class orgsidian.NavigationConfig
 ---@field org_files? fun(buf: integer, root: string): OrgFiles
@@ -120,7 +121,7 @@ end
 ---Hosts replacing a per-vault service can attach the replacement explicitly.
 ---@param service OrgLinks
 function M.attach_org(service)
-    if service.follow == org_wrappers[service] then
+    if not enabled or service.follow == org_wrappers[service] then
         return
     end
 
@@ -148,6 +149,10 @@ end
 
 ---Extend the existing obsidian-ls, without adding a client or replacing it.
 function M.attach_obsidian()
+    if not enabled then
+        return
+    end
+
     local definition = require("obsidian.lsp.handlers._definition")
 
     if definition.follow_link ~= definition_wrapper then
@@ -250,6 +255,7 @@ local function attach_buffer(buf)
 end
 
 function M.setup()
+    enabled = true
     local group = vim.api.nvim_create_augroup("OrgsidianNavigation", { clear = true })
 
     vim.api.nvim_create_autocmd({ "FileType", "BufEnter" }, {

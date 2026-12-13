@@ -111,6 +111,9 @@ require("lazy").setup({ bundle, telescope }, {
 local navigation = require("orgsidian.navigation")
 local links = require("orgsidian.link")
 local paths = require("orgsidian.paths")
+-- Both dependencies are explicitly installed for this test. Exercise the
+-- crossing with Obsidian available before its native setup.
+navigation.setup()
 
 local function open(path)
     vim.cmd.edit(vim.fn.fnameescape(path))

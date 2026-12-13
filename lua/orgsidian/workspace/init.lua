@@ -10,7 +10,7 @@ local cache = {}
 ---@field config_path string Absolute .orgsidian.lua path.
 ---@field name string
 ---@field options orgsidian.Config Global baseline plus accepted local settings.
----@field overrides orgsidian.WorkspaceOptions Local settings before merging.
+---@field overrides orgsidian.WorkspaceOptions Inline and file settings before merging with globals.
 ---@field status orgsidian.WorkspaceStatus
 ---@field error? string
 
@@ -45,8 +45,10 @@ local function fingerprint(path, stat, code)
 end
 
 local function context(root, entry)
-    local local_options = entry.status == "untrusted" and {} or (entry.accepted or {})
-    local overrides = vim.deepcopy(local_options)
+    local config = require("orgsidian.config")
+    local inline = config.workspaces[require("orgsidian.paths").canonical(root)] or {}
+    local from_file = entry.status == "untrusted" and {} or (entry.accepted or {})
+    local overrides = merge.options(inline, from_file)
     local name = overrides.name or vim.fs.basename(root)
     overrides.name = nil
 
@@ -54,7 +56,7 @@ local function context(root, entry)
         root = root,
         config_path = vim.fs.joinpath(root, ".orgsidian.lua"),
         name = name,
-        options = merge.options(require("orgsidian.config").options, overrides),
+        options = merge.options(config.options, overrides),
         overrides = overrides,
         status = entry.loading and "loading" or entry.status,
         error = not entry.loading and entry.error or nil,

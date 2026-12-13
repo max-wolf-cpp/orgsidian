@@ -269,6 +269,33 @@ workspace.clear()
 workspace.load(first)
 assert(vim.g.workspace_reload_count == 3)
 
+-- Inline workspaces have no marker or trust requirement. A Lua file can still
+-- override specific fields, while a denied file falls back to the inline ones.
+local inline = vim.deepcopy(baseline)
+inline.vault = {
+    workspaces = {
+        [outside] = {
+            name = "Inline vault",
+            obsidian = { notes_subdir = "Inline notes" },
+            orgmode = { org_agenda_files = {} },
+        },
+    },
+}
+config.setup(inline)
+
+local before_inline = reads
+assert(require("orgsidian.vault").find_root_for_dir(outside) == outside)
+local inline_context = workspace.load(outside)
+assert(inline_context.status == "missing" and reads == before_inline)
+assert(inline_context.name == "Inline vault" and inline_context.options.obsidian.notes_subdir == "Inline notes")
+assert(vim.tbl_isempty(inline_context.options.orgmode.org_agenda_files))
+
+local inline_file = write(outside, { 'return { obsidian = { notes_subdir = "Lua notes" } }' })
+local overridden = workspace.load(outside)
+assert(overridden.name == "Inline vault" and overridden.options.obsidian.notes_subdir == "Lua notes")
+denied[inline_file] = true
+assert(workspace.reload(outside).options.obsidian.notes_subdir == "Inline notes")
+
 assert(package.loaded.obsidian == nil and package.loaded.orgmode == nil)
 vim.secure.read = original_read
 vim.cmd.cd(vim.fn.fnameescape(plugin_dir))

@@ -5,13 +5,17 @@ local required = {
     { module = "orgmode", plugin = "nvim-orgmode/orgmode" },
 }
 
----Load the required modules without configuring them.
+---Load the selected modules without configuring them.
+---@param options orgsidian.Config
 ---@return boolean available
 ---@return string? error
-function M.check()
+function M.check(options)
     local problems = {}
+    local selected = vim.tbl_filter(function(dependency)
+        return options[dependency.module] ~= nil
+    end, required)
 
-    for _, dependency in ipairs(required) do
+    for _, dependency in ipairs(selected) do
         local ok, module = pcall(require, dependency.module)
         if not ok then
             -- Failed Lua loaders can leave a sentinel or partial module behind.

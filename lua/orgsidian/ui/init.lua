@@ -5,26 +5,34 @@ local function warn(message)
     vim.notify(message, vim.log.levels.WARN, { title = "Orgsidian" })
 end
 
-function M.setup(opts)
+function M.setup(opts, relationships)
     opts = opts or {}
 
-    if configured and vim.deep_equal(configured, opts) then
+    if configured and configured.relationships == relationships and vim.deep_equal(configured.opts, opts) then
         return
     end
 
     require("orgsidian.ui.options").validate(opts)
-    configured = vim.deepcopy(opts)
+    configured = { opts = vim.deepcopy(opts), relationships = relationships }
 
-    require("orgsidian.ui.annotations").setup(opts.annotations)
-    require("orgsidian.ui.buffers").setup({
-        -- Virtual lines sharing the EOF anchor follow creation order, not
-        -- highlight priority. Keep the footer after contextual blocks/lines.
-        require("orgsidian.ui.annotations"),
-        require("orgsidian.ui.footer"),
-    })
+    if relationships then
+        require("orgsidian.ui.annotations").setup(opts.annotations)
+        require("orgsidian.ui.buffers").setup({
+            -- Virtual lines sharing the EOF anchor follow creation order.
+            require("orgsidian.ui.annotations"),
+            require("orgsidian.ui.footer"),
+        })
+    end
+
     vim.api.nvim_create_user_command("Orgsidian", function(args)
         if args.fargs[1] == "reload" and #args.fargs == 1 then
             require("orgsidian.workspace.controller").reload()
+
+            return
+        end
+
+        if not relationships then
+            warn("Relationship views require both opts.obsidian and opts.orgmode.")
 
             return
         end
@@ -58,7 +66,8 @@ function M.setup(opts)
         nargs = "+",
         desc = "Org: Show or refresh relationships (Orgsidian)",
         complete = function(lead, line)
-            local choices = line:match("^%s*Orgsidian%s+panel%s+") and { "float", "split" }
+            local choices = not relationships and { "reload" }
+                or line:match("^%s*Orgsidian%s+panel%s+") and { "float", "split" }
                 or line:match("^%s*Orgsidian%s+annotations%s+") and { "line", "block", "after", "below", "off" }
                 or { "panel", "refresh", "reload", "annotations" }
 

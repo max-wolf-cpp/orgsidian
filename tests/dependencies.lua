@@ -78,7 +78,7 @@ assert(plugin.setup({ orgmode = {}, obsidian = {} }) == false)
 error_contains("dependency initialization failed")
 
 repaired = true
-assert(plugin.setup() == true, "A failed Lua loader must not prevent retry after repair")
+assert(plugin.setup({ orgmode = {} }) == true, "A failed Lua loader must not prevent retry after repair")
 
 -- A loaded table without the required API is rejected.
 provide("orgmode", function()
@@ -96,13 +96,20 @@ end)
 assert(plugin.setup({ orgmode = {}, obsidian = {} }) == false)
 error_contains("does not provide setup()")
 
--- Healthy dependencies allow setup without configuring the dependencies themselves.
+-- A profile checks and configures only its selected dependency.
+missing("obsidian")
 valid("orgmode")
 notifications = {}
+local before = loads
+assert(plugin.setup({ orgmode = {} }) == true)
+assert(loads == before + 1 and configured == 1 and #notifications == 0)
 
+-- Setup with neither section requires no native plugins.
+missing("orgmode")
+local before_empty = loads
 local options = { nested = { value = "original" } }
-assert(plugin.setup(options) == true, "Retry must succeed once dependencies become available")
-assert(#notifications == 0 and configured == 0, "Availability checks must not configure dependencies")
+assert(plugin.setup(options) == true)
+assert(loads == before_empty and configured == 1 and #notifications == 0)
 
 -- Stored configuration is independent of the caller's table.
 options.nested.value = "changed"

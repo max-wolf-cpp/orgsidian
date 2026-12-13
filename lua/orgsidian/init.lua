@@ -1,4 +1,5 @@
 local M = {}
+local active = {}
 
 ---Check dependencies and configure the plugins whose options were supplied.
 ---@param opts? orgsidian.Config
@@ -6,13 +7,13 @@ local M = {}
 function M.setup(opts)
     require("orgsidian.config").setup(opts)
 
-    local available, message = require("orgsidian.dependencies").check()
+    local options = require("orgsidian.config").options
+    local available, message = require("orgsidian.dependencies").check(options)
     if not available then
         vim.notify(message, vim.log.levels.ERROR, { title = "Orgsidian" })
         return false
     end
 
-    local options = require("orgsidian.config").options
     local obsidian = require("orgsidian.workspace.obsidian")
 
     for _, name in ipairs({ "orgmode", "obsidian" }) do
@@ -43,17 +44,28 @@ function M.setup(opts)
     end
 
     require("orgsidian.workspace.controller").setup(options)
-    require("orgsidian.navigation").setup()
-    require("orgsidian.ui").setup(options.ui)
-    require("orgsidian.formatter").setup()
-    require("orgsidian.clock_totals").setup()
+    for _, name in ipairs({ "orgmode", "obsidian" }) do
+        active[name] = active[name] or options[name] ~= nil
+    end
 
-    local styled, visual_error = require("orgsidian.visual").setup(options.visual)
+    local relationships = active.orgmode and active.obsidian
 
-    if not styled then
-        vim.notify(visual_error, vim.log.levels.ERROR, { title = "Orgsidian" })
+    if relationships then
+        require("orgsidian.navigation").setup()
+    end
 
-        return false
+    require("orgsidian.ui").setup(options.ui, relationships)
+
+    if active.orgmode then
+        require("orgsidian.formatter").setup()
+        require("orgsidian.clock_totals").setup()
+
+        local styled, visual_error = require("orgsidian.visual").setup(options.visual)
+        if not styled then
+            vim.notify(visual_error, vim.log.levels.ERROR, { title = "Orgsidian" })
+
+            return false
+        end
     end
 
     return true

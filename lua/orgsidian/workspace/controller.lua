@@ -3,6 +3,8 @@ local workspace = require("orgsidian.workspace")
 local vaults = require("orgsidian.vault")
 local org = require("orgsidian.workspace.org")
 local obsidian = require("orgsidian.workspace.obsidian")
+local org_enabled = false
+local obsidian_managed = false
 
 local function enter(buf, event)
     if vim.bo[buf].buftype ~= "" then
@@ -14,7 +16,8 @@ local function enter(buf, event)
     end
 
     local ft = vim.bo[buf].filetype
-    local document = event == "BufReadPre" or ft == "org" or ft == "markdown" or ft == "quarto"
+    local note = ft == "markdown" or ft == "quarto"
+    local document = (org_enabled and (event == "BufReadPre" or ft == "org" or note)) or (obsidian_managed and note)
 
     if not document and event ~= "BufEnter" then
         return
@@ -60,9 +63,11 @@ end
 function M.setup(options)
     if options.orgmode then
         org.setup()
+        org_enabled = true
     end
 
-    obsidian.setup(obsidian.manages(options.obsidian))
+    obsidian_managed = obsidian.manages(options.obsidian)
+    obsidian.setup(obsidian_managed)
     local group = vim.api.nvim_create_augroup("OrgsidianWorkspace", { clear = true })
 
     vim.api.nvim_create_autocmd({ "BufEnter", "FileType", "BufFilePost", "DirChanged" }, {
@@ -72,13 +77,15 @@ function M.setup(options)
         end,
     })
 
-    vim.api.nvim_create_autocmd("BufReadPre", {
-        group = group,
-        pattern = { "*.org", "*.org_archive" },
-        callback = function(event)
-            enter(event.buf, event.event)
-        end,
-    })
+    if org_enabled then
+        vim.api.nvim_create_autocmd("BufReadPre", {
+            group = group,
+            pattern = { "*.org", "*.org_archive" },
+            callback = function(event)
+                enter(event.buf, event.event)
+            end,
+        })
+    end
 
     enter(vim.api.nvim_get_current_buf(), "setup")
 end
