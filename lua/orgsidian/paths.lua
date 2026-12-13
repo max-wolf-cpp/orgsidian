@@ -42,7 +42,7 @@ end
 ---@param link OrgsidianLink
 ---@param source string
 ---@param root string
----@param filenames string[]
+---@param filenames string[]|fun(): string[] Supplies fallback candidates on demand.
 ---@return string[]
 function M.resolve(link, source, root, filenames)
     local path = link.path
@@ -71,10 +71,11 @@ function M.resolve(link, source, root, filenames)
         return {}
     end
 
+    local all_files = type(filenames) == "function" and filenames() or filenames
     local suffix = "/" .. fold_case(vim.fs.normalize(path))
     local matches, seen = {}, {}
 
-    for _, filename in ipairs(filenames) do
+    for _, filename in ipairs(all_files) do
         local key = M.canonical(filename)
 
         if vim.endswith(key, suffix) and not seen[key] and exists(filename) and M.in_vault(filename, root) then

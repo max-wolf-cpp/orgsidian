@@ -1,7 +1,7 @@
 local M = {}
 
 ---Use a host-provided workspace controller when present. Otherwise discover
----Org files independently of the user's agenda, limited to this vault.
+---Org files on demand, independently of the agenda and limited to this vault.
 ---@param buf integer
 ---@param root string
 ---@return OrgFiles
@@ -9,10 +9,7 @@ function M.get(buf, root)
     local options = require("orgsidian.config").options.navigation or {}
 
     if options.org_files then
-        local files = options.org_files(buf, root)
-        files:load_sync(true)
-
-        return files
+        return options.org_files(buf, root)
     end
 
     -- A fresh service also drops removed/renamed files from ID searches.
@@ -28,8 +25,6 @@ function M.get(buf, root)
             return self._path_cache
         end)
     end
-
-    files:load_sync(true)
 
     return files
 end

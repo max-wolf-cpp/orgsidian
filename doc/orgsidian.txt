@@ -345,9 +345,10 @@ native Obsidian picker is used; before Obsidian setup, Org-to-Markdown choices
 use vim.ui.select(). Jumps preserve the jumplist and reveal folded targets.
 
 Cross-format searches stay within the source vault, excluding nested vaults
-and symlinks owned by another vault. By default, Org files are discovered on demand under
-the root, independently of org_agenda_files. Loaded unsaved target edits are
-read from buffers. Org IDs are resolved again on each lookup, so an ID link
+and symlinks owned by another vault. A direct Org path loads only its target.
+Org ID lookups and wiki links that need a filename search discover Org files
+under the root independently of org_agenda_files. Loaded unsaved target edits
+are read from buffers. Org IDs are resolved again on each lookup, so an ID link
 survives a saved file move; path links are NOT rewritten by this feature.
 
 Host integration ~
@@ -365,8 +366,9 @@ per-vault native services can supply these optional callbacks:
         end,
     }
 <
-org_files replaces only Org discovery; Orgsidian calls load_sync(true) before
-each cross-format lookup. The callback owns service freshness and vault scope.
+org_files supplies the OrgFiles service for a vault. Orgsidian calls
+load_file_sync(path) for a direct path and load_sync(true) for an ID or a
+filename search. The callback owns service freshness and vault scope.
 prepare_markdown runs before resolving an Org-to-Markdown crossing. Callbacks
 do not replace parsing, target resolution, mappings or native-link delegation.
 

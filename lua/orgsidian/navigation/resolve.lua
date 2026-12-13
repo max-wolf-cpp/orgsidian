@@ -42,11 +42,20 @@ function M.resolve(link, from, buf)
     local result = {}
 
     if link.id then
+        files:load_sync(true)
         result = targets.id(files, link.id)
     else
-        local filenames = files and files:filenames() or {}
+        local candidates = paths.resolve(link, vim.api.nvim_buf_get_name(buf), root, function()
+            if not files then
+                return {}
+            end
 
-        for _, path in ipairs(paths.resolve(link, vim.api.nvim_buf_get_name(buf), root, filenames)) do
+            files:load_sync(true)
+
+            return files:filenames()
+        end)
+
+        for _, path in ipairs(candidates) do
             local matches
 
             if to_org then

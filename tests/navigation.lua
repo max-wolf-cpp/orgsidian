@@ -173,13 +173,39 @@ assert(package.loaded["config.obsidian"] == nil)
 assert(package.loaded["config.orgmode.workspace"] == nil)
 
 local md_buf = open(source_md)
+
+-- Direct Org paths load their target without discovering the whole vault.
+local OrgFiles = require("orgmode.files")
+local load_all, load_one = OrgFiles.load_sync, OrgFiles.load_file_sync
+local full_loads, target_loads = 0, {}
+
+OrgFiles.load_sync = function(self, ...)
+    full_loads = full_loads + 1
+
+    return load_all(self, ...)
+end
+
+OrgFiles.load_file_sync = function(self, path, ...)
+    target_loads[#target_loads + 1] = paths.canonical(path)
+
+    return load_one(self, path, ...)
+end
+
 resolve("[[Work/Задачи.org]]", "markdown", tasks, 1)
 resolve("[Task](../Work/Задачи.org#Подготовить%20место)", "markdown", tasks, 2)
+resolve("[File URI](" .. vim.uri_from_fname(tasks) .. "#prepare-place)", "markdown", tasks, 2)
+broken("[Missing](../Work/Missing.org#Task)", "markdown")
+assert(full_loads == 0, "A direct path triggered a full OrgFiles load")
+assert(vim.deep_equal(target_loads, { paths.canonical(tasks), paths.canonical(tasks), paths.canonical(tasks) }))
+OrgFiles.load_sync, OrgFiles.load_file_sync = load_all, load_one
+
+-- The search is still available when an ID or a short wiki name needs it.
+resolve("[Task](id:task-123)", "markdown", tasks, 2)
+assert(#navigation.resolve(links.markdown("[[Same.org]]"), "markdown") == 2)
+
 resolve("[[Задачи.org#prepare-place|Task]]", "markdown", tasks, 2)
 resolve("[[Задачи.org::*Подготовить место]]", "markdown", tasks, 2)
-resolve("[Task](id:task-123)", "markdown", tasks, 2)
 resolve("[[id:task-123|Task]]", "markdown", tasks, 2)
-resolve("[File URI](" .. vim.uri_from_fname(tasks) .. "#prepare-place)", "markdown", tasks, 2)
 resolve("[Encoded](../Work/A%20%23%20file.org)", "markdown", vim.fs.joinpath(vault, "Work/A # file.org"), 1)
 assert(navigation.resolve(links.markdown("[[Описание#Раздел с деталями]]"), "markdown") == nil)
 assert(navigation.resolve(links.markdown("[Web](https://example.com/a.org)"), "markdown") == nil)
@@ -188,15 +214,18 @@ broken("[[Задачи.org#Missing]]", "markdown")
 broken("[Task](id:hidden-id)", "markdown")
 broken("[Task](id:other-id)", "markdown")
 broken("[[nested/hidden.org]]", "markdown")
-assert(#navigation.resolve(links.markdown("[[Same.org]]"), "markdown") == 2)
 assert(#navigation.resolve(links.markdown("[[Задачи.org#Duplicate]]"), "markdown") == 2)
 
--- Existing IDs are resolved from the current buffer, not just the saved file.
+-- Direct headings and IDs both resolve against unsaved edits.
 local task_buf = open(tasks)
+local original_heading = vim.api.nvim_buf_get_lines(task_buf, 1, 2, false)
+vim.api.nvim_buf_set_lines(task_buf, 1, 2, false, { "* TODO Unsaved title" })
 vim.api.nvim_buf_set_lines(task_buf, 3, 4, false, { ":ID: unsaved-id" })
 open(source_md)
+resolve("[[Work/Задачи.org#Unsaved title]]", "markdown", tasks, 2)
 resolve("[Task](id:unsaved-id)", "markdown", tasks, 2)
 broken("[Task](id:task-123)", "markdown")
+vim.api.nvim_buf_set_lines(task_buf, 1, 2, false, original_heading)
 vim.api.nvim_buf_set_lines(task_buf, 3, 4, false, { ":ID: task-123" })
 vim.bo[task_buf].modified = false
 
