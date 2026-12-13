@@ -186,16 +186,35 @@ local function org(doc, lines)
     end
 end
 
+local function org_snapshot(doc, lines, options)
+    local config = require("orgmode.config")
+    local previous_opts, previous_keywords, previous_priorities = config.opts, config.todo_keywords, config.priorities
+
+    -- Native headlines read this singleton even for a detached OrgFile.
+    -- Scope it to this synchronous parse and restore it before yielding.
+    config.opts = options
+    config.todo_keywords, config.priorities = nil, nil
+    local ok, err = pcall(org, doc, lines)
+    config.opts = previous_opts
+    config.todo_keywords, config.priorities = previous_keywords, previous_priorities
+
+    if not ok then
+        error(err, 0)
+    end
+end
+
 ---Store only values and positions. Tree-sitter nodes must not outlive an edit.
-function M.parse(path, lines)
+function M.parse(path, lines, org_options)
     local doc = { path = path, objects = {}, headings = {}, references = {}, aliases = {}, body_row = 0 }
     doc.format = path:lower():match("%.org$") and "org" or "markdown"
     doc.file = M.object(doc, "file", vim.fs.basename(path), 0, math.max(1, #lines))
 
-    if doc.format == "org" then
-        org(doc, lines)
-    else
+    if doc.format == "markdown" then
         markdown(doc, lines)
+    elseif org_options then
+        org_snapshot(doc, lines, org_options)
+    else
+        org(doc, lines)
     end
 
     return doc

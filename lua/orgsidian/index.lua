@@ -64,6 +64,13 @@ local function snapshot(path)
     end
 end
 
+local function org_options(root)
+    local workspace = require("orgsidian.workspace").load(root)
+    local options = require("orgsidian.workspace.org").options(workspace)
+
+    return options or vim.deepcopy(require("orgmode.config").opts)
+end
+
 ---Enumerate on demand, reuse unchanged document snapshots, and yield between
 ---batches. Cursor movement reuses the panel's graph; document edits trigger scans.
 function M.scan(root, callback)
@@ -104,6 +111,19 @@ function M.scan(root, callback)
             publish(nil, message)
         end
     end
+
+    local resolved, options = pcall(org_options, root)
+    if not resolved then
+        fail("Cannot resolve Org settings: " .. tostring(options))
+
+        return
+    end
+
+    if cancelled() then
+        return
+    end
+
+    local same_org_options = vim.deep_equal(cache.org_options, options)
 
     local ok, err = pcall(vim.system, {
         "rg",
@@ -190,7 +210,7 @@ function M.scan(root, callback)
                             return
                         end
 
-                        cache.files, cache.graph = next_cache, graph
+                        cache.files, cache.graph, cache.org_options = next_cache, graph, options
                         publish(graph)
 
                         return
@@ -200,11 +220,15 @@ function M.scan(root, callback)
                         local stamp, read = snapshot(path)
                         local previous = cache.files[paths.canonical(path)]
 
-                        if previous and previous.stamp == stamp then
+                        if
+                            previous
+                            and previous.stamp == stamp
+                            and (previous.document.format ~= "org" or same_org_options)
+                        then
                             return previous
                         end
 
-                        return { stamp = stamp, document = documents.parse(path, read()) }
+                        return { stamp = stamp, document = documents.parse(path, read(), options) }
                     end)
 
                     if parsed then
@@ -223,6 +247,15 @@ function M.scan(root, callback)
 
     if not ok then
         fail(tostring(err))
+    end
+end
+
+---Rebuild existing views after Org settings change, including during a scan.
+function M.refresh_if_scanned(root)
+    local cache = caches[paths.canonical(root)]
+
+    if cache and cache.generation > 0 then
+        M.scan(root)
     end
 end
 

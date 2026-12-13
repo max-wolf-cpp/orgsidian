@@ -213,6 +213,10 @@ function M.activate(workspace)
         context = build(require("orgmode").instance(), opts, root)
         contexts[key] = context
         bind_agenda(context, key)
+
+        if root then
+            require("orgsidian.index").refresh_if_scanned(root)
+        end
     end
 
     select_context(context)

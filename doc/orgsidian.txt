@@ -403,6 +403,9 @@ documents, take precedence over disk. Indexing does not edit documents.
 The index reuses unchanged parsed snapshots and yields between batches. Edits,
 writes, renames, deletions and regaining application focus request a debounced
 refresh. Cursor movement and tool-buffer redraws reuse completed snapshots.
+Org files are parsed with their own vault's settings. When those settings
+change, the index reparses Org files and updates views, including after
+|:Orgsidian-reload|, without reparsing unchanged Markdown files.
 There is no repeating polling timer, filesystem watcher, database or extra LSP.
 Manual refresh also picks up external changes. Path links are not rewritten.
 

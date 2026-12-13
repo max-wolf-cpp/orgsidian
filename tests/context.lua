@@ -520,6 +520,72 @@ assert(#vim.api.nvim_list_wins() == windows)
 assert(messages[#messages].message:find("inside an Obsidian vault", 1, true))
 vim.cmd("Orgsidian panel invalid")
 assert(messages[#messages].message:find("Usage:", 1, true))
+
+-- Background indexing uses the scanned vault's TODO keywords and priorities.
+vim.secure.read = function(path)
+    return table.concat(vim.fn.readfile(path), "\n")
+end
+
+local function configure_org(vault, orgmode)
+    local config = "return " .. vim.inspect({ orgmode = orgmode })
+
+    return write(".orgsidian.lua", vim.split(config, "\n"), vault)
+end
+
+local first_options = {
+    org_todo_keywords = { "WORKING", "|", "DONE" },
+    org_priority_highest = "1",
+    org_priority_default = "2",
+    org_priority_lowest = "3",
+}
+configure_org(first, first_options)
+configure_org(second, { org_todo_keywords = { "NEXT", "|", "DONE" } })
+local status_note = write("Status.md", { "# Task status" })
+local status_task = write("Status.org", { "* WORKING [#1] Ship MVP", "[[file:Status.md]]" })
+local file_todo = write("File keywords.org", {
+    "#+TODO: LOCAL | FINISHED",
+    "* FINISHED File-specific task",
+    "[[file:Status.md]]",
+})
+open(vim.fs.joinpath(second, "Tasks.org"))
+
+local native_config = require("orgmode.config")
+local other_options = native_config.opts
+local other_keywords = native_config:get_todo_keywords()
+local other_priorities = native_config:get_priorities()
+local background = scan(first)
+local status_key = paths.canonical(status_task)
+local working = background.documents[status_key].headings[1]
+local finished = background.documents[paths.canonical(file_todo)].headings[1]
+assert(working.state == "WORKING" and not working.done, vim.inspect(working))
+assert(working.title == "Ship MVP" and working.priority == "1", vim.inspect(working))
+assert(finished.state == "FINISHED" and finished.done, vim.inspect(finished))
+assert(query(background, status_note, 0).states.WORKING == 1)
+assert(native_config.opts == other_options and native_config:get_todo_keywords() == other_keywords)
+assert(native_config:get_priorities() == other_priorities)
+
+-- Reload reclassifies unchanged Org files and republishes the graph to views.
+open(status_note)
+local note_key = paths.canonical(status_note)
+local before_reload = scan(first)
+assert(before_reload.documents[status_key] == background.documents[status_key])
+first_options.org_todo_keywords = { "TODO", "|", "WORKING", "DONE" }
+configure_org(first, first_options)
+vim.cmd("Orgsidian reload")
+
+assert(
+    vim.wait(5000, function()
+        local current = index.get(first)
+
+        return current and current.documents[status_key].headings[1].done
+    end, 10),
+    "Reload did not update the cached TODO state"
+)
+local reloaded = index.get(first)
+assert(reloaded.documents[status_key].headings[1].state == "WORKING")
+assert(reloaded.documents[note_key] == before_reload.documents[note_key])
+assert(vim.fn.readfile(status_task)[1] == "* WORKING [#1] Ship MVP")
+
 for _, message in ipairs(messages) do
     assert(message.level ~= vim.log.levels.ERROR, message.message)
 end
