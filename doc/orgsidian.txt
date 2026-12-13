@@ -213,6 +213,9 @@ provides no Git sync command.
 Managed Obsidian applies the local name and obsidian overrides when selecting
 the native workspace. Use native options such as notes_subdir, templates.folder,
 and note_id_func. Native workspace path options retain their normal semantics.
+If Obsidian cannot apply new settings, Orgsidian reports the error and keeps
+the last working workspace for that vault. A first visit can use global
+settings as a fallback. Run |:Orgsidian-reload| after fixing the cause to retry.
 
 For Orgmode, relative agenda paths, the inbox and capture targets are resolved
 from the vault root. Agenda discovery excludes nested vaults and files outside

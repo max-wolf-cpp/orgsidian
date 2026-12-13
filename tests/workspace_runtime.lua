@@ -69,6 +69,18 @@ dofile(vim.fs.joinpath(plugin_dir, "tests/helpers/native.lua")).setup({
 
 assert(not (Obsidian and Obsidian.opts))
 
+-- A failed first workspace falls back to global options and finishes native setup.
+local cold = vim.fs.joinpath(root, "Cold vault")
+vim.fn.mkdir(cold, "p")
+vim.fn.writefile({ "return { obsidian = { notes_subdir = 'Blocked' } }" }, vim.fs.joinpath(cold, ".orgsidian.lua"))
+vim.fn.writefile({ "Not a directory." }, vim.fs.joinpath(cold, "Blocked"))
+local cold_note = vim.fs.joinpath(cold, "note.md")
+vim.fn.writefile({ "# Cold start" }, cold_note)
+local cold_buf = open(cold_note)
+assert(Obsidian.opts.notes_subdir == nil and vim.b[cold_buf].obsidian_buffer)
+assert(require("obsidian.api").find_workspace(cold_note) == Obsidian.workspace)
+assert(messages[#messages].text:find("Invalid Obsidian settings", 1, true))
+
 local function assert_workspace(vault, name)
     local canonical = require("orgsidian.paths").canonical
     assert(canonical(tostring(Obsidian.dir)) == canonical(vault))
@@ -121,6 +133,35 @@ assert_workspace(first, "First")
 vim.cmd.buffer(second_note)
 assert(Obsidian.opts.notes_subdir == "Updated")
 assert(#vim.api.nvim_get_autocmds({ group = "obsidian_setup", event = "BufEnter", buffer = second_note }) == 1)
+
+-- A valid option can fail on disk after native Workspace.set starts applying it.
+local settings_path = vim.fs.joinpath(second, ".orgsidian.lua")
+local blocked = vim.fs.joinpath(second, "Blocked")
+vim.fn.writefile({ "A file already occupies the notes directory path." }, blocked)
+vim.fn.writefile({ "return { obsidian = { notes_subdir = 'Blocked' } }" }, settings_path)
+local previous_workspace, previous_dir, previous_options = Obsidian.workspace, Obsidian.dir, Obsidian.opts
+
+local reloaded, failure = pcall(vim.cmd, "Orgsidian reload")
+assert(reloaded, failure)
+assert(Obsidian.workspace == previous_workspace and Obsidian.dir == previous_dir and Obsidian.opts == previous_options)
+assert(require("obsidian.api").find_workspace(vim.api.nvim_buf_get_name(second_note)) == previous_workspace)
+local message = messages[#messages].text
+assert(message:find("Invalid Obsidian settings", 1, true) and message:find(blocked, 1, true), message)
+assert(not message:find("stack traceback", 1, true), message)
+
+local error_count = #messages
+vim.cmd.buffer(first_note)
+assert_workspace(first, "First")
+vim.cmd.buffer(second_note)
+assert(Obsidian.workspace == previous_workspace and Obsidian.opts.notes_subdir == "Updated")
+assert(#messages == error_count, "Entering the vault retried the rejected settings")
+
+-- An explicit reload retries the same Lua settings after the path is fixed.
+assert(vim.uv.fs_rename(blocked, blocked .. ".txt"))
+vim.cmd("Orgsidian reload")
+assert(Obsidian.opts.notes_subdir == "Blocked")
+assert(vim.uv.fs_stat(blocked).type == "directory")
+
 open(outside)
 assert(not vim.b.obsidian_buffer)
 

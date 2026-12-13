@@ -51,56 +51,39 @@ local function prune()
 end
 
 local function spec(workspace, overrides)
-    return { name = workspace.name, path = workspace.root, strict = true, overrides = overrides }
+    return { name = workspace.name, path = workspace.root, strict = true, overrides = vim.deepcopy(overrides) }
+end
+
+local function error_message(err)
+    local message = tostring(err)
+    message = message:match("^(.-)\nstack traceback:") or message
+
+    return (message:gsub("^[^\n]-:%d+: ", ""))
 end
 
 local function warn_invalid(workspace, overrides, err)
-    rejected[workspace.root] = { overrides = overrides, error = err }
+    rejected[workspace.root] = overrides
     vim.notify(
-        ("Invalid Obsidian settings in %s:\n%s"):format(workspace.config_path, err),
+        ("Invalid Obsidian settings in %s:\n%s"):format(workspace.config_path, error_message(err)),
         vim.log.levels.ERROR,
         { title = "Orgsidian" }
     )
-end
-
-local function validated(workspace)
-    local overrides = workspace.overrides.obsidian or {}
-    local previous = rejected[workspace.root]
-
-    if previous and vim.deep_equal(previous.overrides, overrides) then
-        return nil
-    end
-
-    local config = require("obsidian.config")
-    local baseline = Obsidian and Obsidian._opts
-    local ok, err = pcall(function()
-        baseline = baseline or config.normalize(vim.deepcopy(require("orgsidian.config").options.obsidian))
-        config.normalize(vim.deepcopy(overrides), baseline)
-    end)
-
-    if not ok then
-        warn_invalid(workspace, overrides, tostring(err))
-
-        return nil
-    end
-
-    rejected[workspace.root] = nil
-
-    return overrides
 end
 
 local function initialize(workspace, overrides)
     local opts = vim.deepcopy(require("orgsidian.config").options.obsidian)
     opts.workspaces = { spec(workspace, overrides) }
 
+    local previous = Obsidian
     initializing = true
     local ok, err = pcall(require("obsidian").setup, opts)
     initializing = false
 
     if not ok or not (Obsidian and Obsidian.opts) then
-        vim.notify(tostring(err or "Obsidian setup failed"), vim.log.levels.ERROR, { title = "Orgsidian" })
+        local failure = (not ok and err) or (Obsidian and Obsidian._config_error)
+        Obsidian = previous
 
-        return false
+        return false, failure or "Obsidian setup failed"
     end
 
     -- Native selection by prefix alone can route an unregistered nested vault
@@ -133,7 +116,61 @@ local function initialize(workspace, overrides)
     return true
 end
 
-function M.ensure(buf, workspace)
+local function select_workspace(workspace)
+    if workspace == Obsidian.workspace then
+        return true
+    end
+
+    local previous, dir, opts = Obsidian.workspace, Obsidian.dir, Obsidian.opts
+    local ok, err = pcall(require("obsidian.workspace").set, workspace)
+
+    -- Native setup publishes these fields before creating vault directories.
+    if not ok then
+        Obsidian.workspace, Obsidian.dir, Obsidian.opts = previous, dir, opts
+    end
+
+    return ok, err
+end
+
+local function register(workspace, overrides, index)
+    if not (Obsidian and Obsidian.opts) then
+        return initialize(workspace, overrides)
+    end
+
+    local created, candidate = pcall(require("obsidian.workspace").new, spec(workspace, overrides))
+    if not created or not candidate then
+        return false, candidate or ("Cannot open vault directory: " .. workspace.root)
+    end
+
+    -- Keep the candidate visible to native callbacks during activation.
+    local workspaces = Obsidian.workspaces
+    local slot = index or (#workspaces + 1)
+    local previous = workspaces[slot]
+    workspaces[slot] = candidate
+
+    local applied, err = select_workspace(candidate)
+    if not applied then
+        workspaces[slot] = previous
+    end
+
+    return applied, err
+end
+
+local function select_registered(workspace)
+    local ok, err = select_workspace(workspace)
+
+    if not ok then
+        vim.notify_once(
+            ("Cannot switch Obsidian vault %s:\n%s"):format(tostring(workspace.root), error_message(err)),
+            vim.log.levels.ERROR,
+            { title = "Orgsidian" }
+        )
+    end
+
+    return ok
+end
+
+function M.ensure(buf, workspace, retry)
     if not managed or initializing then
         return false
     end
@@ -165,27 +202,32 @@ function M.ensure(buf, workspace)
     end
 
     local local_options = workspace.overrides.obsidian or {}
-    local Workspace = require("obsidian.workspace")
+    if selected and selected.name == workspace.name and vim.deep_equal(selected.overrides, local_options) then
+        rejected[root] = nil
+    elseif retry or not vim.deep_equal(rejected[root], local_options) then
+        local applied, err = register(workspace, local_options, index)
 
-    if not selected or selected.name ~= workspace.name or not vim.deep_equal(selected.overrides, local_options) then
-        local overrides = validated(workspace)
+        if applied then
+            rejected[root] = nil
 
-        -- Keep an existing usable workspace when native validation fails.
-        if overrides or not selected then
-            if not (Obsidian and Obsidian.opts) then
-                return initialize(workspace, overrides or {})
+            return true
+        end
+
+        if not selected and not vim.tbl_isempty(local_options) then
+            local fallback, fallback_error = register(workspace, {})
+            if not fallback then
+                err = error_message(err) .. "\nGlobal settings also failed: " .. error_message(fallback_error)
             end
 
-            selected = Workspace.new(spec(workspace, overrides or {}))
-            Obsidian.workspaces[index or (#Obsidian.workspaces + 1)] = selected
+            warn_invalid(workspace, local_options, err)
+
+            return fallback
         end
+
+        warn_invalid(workspace, local_options, err)
     end
 
-    if selected ~= Obsidian.workspace then
-        Workspace.set(selected)
-    end
-
-    return true
+    return selected ~= nil and select_registered(selected)
 end
 
 function M.enter(buf, workspace, event)
@@ -196,7 +238,7 @@ function M.enter(buf, workspace, event)
     pending_write = nil
     local initialized = Obsidian and Obsidian.opts
 
-    if not M.ensure(buf, workspace) or not is_note(buf) or (event == "FileType" and initialized) then
+    if not M.ensure(buf, workspace, event == "reload") or not is_note(buf) or (event == "FileType" and initialized) then
         return
     end
 
@@ -222,7 +264,7 @@ local function finish_write(write)
         local previous = vaults.is_root(root) and registered(root)
 
         if previous then
-            require("obsidian.workspace").set(previous)
+            select_registered(previous)
         end
     end
 end
@@ -230,6 +272,7 @@ end
 function M.setup(enabled)
     managed = enabled
     pending_write = nil
+    rejected = {}
     local group = vim.api.nvim_create_augroup("OrgsidianObsidian", { clear = true })
 
     if not managed then
