@@ -1,5 +1,7 @@
 # Orgsidian
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 I like Obsidian for my notes and Org mode for my tasks. Each works well on
 its own.
 
@@ -28,7 +30,7 @@ are all welcome :)
 
 ## Requirements
 
-- **Neovim** — Tested on version 0.12.6 on Windows.
+- **Neovim** — See the [tested setup](#tested-setup).
 - **[obsidian.nvim](https://github.com/obsidian-nvim/obsidian.nvim)** or
     **[orgmode](https://github.com/nvim-orgmode/orgmode)** — Install both for
     links between Markdown and Org, backlinks, previews, file footers, and
@@ -369,3 +371,12 @@ return {
     Neovim instances using the parser before retrying.
 - **Git sync** — Orgsidian provides the optional `sync` settings to other
     integrations. It doesn't run Git sync itself.
+
+## Tested setup
+
+So far, I've only tested Orgsidian on **Windows 11** with **Neovim 0.12.6**.
+If you try it on another setup, I'd love to hear how it goes.
+
+## License
+
+[MIT](LICENSE).
